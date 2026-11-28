@@ -8,7 +8,7 @@ import type { ModelList, QuotaUse, RunningStatus, ServerEvent, StreamEvent } fro
 export const authNeeded = reactive<Record<HostName, boolean>>({ wsl: false, win: false, srv: false });
 // The account's plan use, the newest reading any backend sent, for every footer.
 export const quotaUse = ref<QuotaUse | null>(null);
-// Each backend's model list and Default as it last sent them (the footer's bestModel hover): the
+// Each backend's model list and Default as it last sent them (the footer's model button hover): the
 // hosts' CLIs list the models under different names, so one host's pick can't stand for another's.
 export const modelPicks = reactive<Partial<Record<HostName, ModelList>>>({});
 

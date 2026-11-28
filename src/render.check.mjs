@@ -450,19 +450,18 @@ assert.equal(fableWindow(weekly("Fable 5.2", 7, early), weekly("Fable 5.1", null
 assert.deepEqual(fableWindow(weekly("Opus", 5, early)), { key: "model", label: "Fable", pct: null, resetsAt: null });
 assert.equal(modelScopedWindow(undefined).pct, null);
 
-// The model a turn runs on, hardwired by the footer's plan and best boxes (the user's table, 2026-11-23).
+// The model a turn runs on, hardwired by the footer's model button (the user's table, 2026-11-28).
 {
-  const choice = (plan, best) => { const { model, effort, advisor } = modelChoice(best, plan); return [model, effort, advisor].join(" "); };
-  assert.equal(choice(false, false), "sonnet xhigh fable");
-  assert.equal(choice(false, true), "opus xhigh fable");
-  assert.equal(choice(true, false), "fable medium ");
-  assert.equal(choice(true, true), "fable xhigh ");
-  assert.equal(modelChoice(undefined).model, "sonnet");
+  const choice = (pick) => { const { model, effort, advisor } = modelChoice(pick); return [model, effort, advisor].join(" "); };
+  assert.equal(choice("sonnet"), "sonnet xhigh fable");
+  assert.equal(choice("opus"), "opus xhigh fable");
+  assert.equal(choice("fable"), "fable xhigh ");
+  assert.equal(choice(undefined), "fable xhigh ");
   const names = { opus: "Opus 5.5", sonnet: "Sonnet 5.5", fable: "Fable 5.2" };
-  assert.equal(modelChoice(false, false, names).title, "Sonnet 5.5 xhigh, advisor Fable 5.2");
-  assert.equal(modelChoice(false, true, names).title, "Fable 5.2 medium, no advisor");
+  assert.equal(modelChoice("sonnet", names).title, "Sonnet 5.5 xhigh, advisor Fable 5.2");
+  assert.equal(modelChoice(undefined, names).title, "Fable 5.2 xhigh, no advisor");
   // No list yet (a backend still asking its CLI): the names themselves.
-  assert.equal(modelChoice(true).title, "opus xhigh, advisor fable");
+  assert.equal(modelChoice("opus").title, "opus xhigh, advisor fable");
   // A plan waits for an answer while its box is checked and the last turn was a plan turn that ended well.
   const planTurn = (extra = {}) => ({ plan: true, finished: true, stopped: false, error: null, ...extra });
   const planned = (turns, planMode = true) => awaitingPlan({ planMode, turns });

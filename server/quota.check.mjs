@@ -54,7 +54,7 @@ function scenario(usage, claimBlocked) {
   });
   const logs = [];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "chain-dir-"));
-  const q = new QuotaService(dir, dir, () => ({ haiku: [] }), (line) => logs.push(line));
+  const q = new QuotaService(dir, dir, (line) => logs.push(line));
   q.state = { ...q.state, windows: [{ key: "five", resetsAt: resetMs / 1000 }] };
   return { q, logs, calls, stats };
 }

@@ -219,7 +219,7 @@ Ctrl-click: add or remove a cursor. Ctrl-Shift-drag: column selection.
 Line dot: click selects the line, drag selects lines, shift-click extends.
 Ctrl-V: paste text, or a copied picture or files. Drop files from Explorer on the pane: same. Pictures, PDFs and text, up to 20MB; the Files tree's Ctrl+Enter adds its selected file.
 Picture or file icon: click shows it, ctrl-click removes it.
-Enter in an empty box while a plan waits for an answer (the plan box is checked): approve the plan.
+Enter in an empty box while a plan waits for an answer (the plan button shows P): approve the plan.
 
 @prompt markdown view
 The big prompt shown as markdown.
@@ -234,15 +234,14 @@ Ctrl-click: the same, with this window left up.
 Alt-click: the previous tab is shown for the shot.
 The picture waits in the prompt box; click its icon to see or crop it, ctrl-click to remove it.
 
-@plan box
-PB: plan, then best. Check: plan first. Every prompt becomes a read-only plan turn on Fable with no advisor, at medium effort, or xhigh with the best box checked; the response is the plan, with a yellow line under it saying it waits for an answer.
-Enter in the empty prompt box: approve the plan. This unchecks the box and starts the turn that carries it out, on what the best box picks.
+@plan button
+Click: plan mode on (P) or off (-). While it shows P every prompt becomes a read-only plan turn, on the model button's model; the response is the plan, with a yellow line under it saying it waits for an answer.
+Enter in the empty prompt box: approve the plan. This turns plan mode off and starts the turn that carries it out.
 Typed text and Ctrl+Enter: another plan turn, to change the plan.
-Uncheck by hand: the planning is over and the next prompt is an ordinary one.
+Click while a plan waits: the planning is over and the next prompt is an ordinary one.
 
-@bestModel box
-PB: plan, then best. Check: run this session on Opus xhigh; unchecked it runs on Sonnet xhigh. A new session starts checked. Either way Fable is the advisor (the hover says which).
-While the plan box is checked it raises the plan turns on Fable from medium to xhigh, and picks Opus or Sonnet for the turn that carries out the plan.
+@model button
+Click: the next model, S, O, F and round again. S: Sonnet xhigh with Fable as advisor. O: Opus xhigh with Fable as advisor. F: Fable xhigh, no advisor. A new session starts on F. The hover says which.
 
 @context stat
 Context used / where the CLI compacts it, in thousands of tokens. Red past it.

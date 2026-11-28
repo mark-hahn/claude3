@@ -93,8 +93,8 @@ export interface ClaudeTurn {
   files?: AttachedFile[];
   // A plan turn: it ran in the CLI's plan mode (read-only), so its response is a plan.
   plan?: boolean;
-  // The plan box was changed by hand after this plan turn: that ended the planning, so ticking the box
-  // again never brings this plan back to wait for an answer.
+  // The plan button was clicked after this plan turn: that ended the planning, so turning plan mode
+  // on again never brings this plan back to wait for an answer.
   planClosed?: boolean;
 }
 
@@ -110,10 +110,9 @@ export interface ClaudeSession {
   turns: ClaudeTurn[];
   // What graft has saved this session, as of its last finished turn. Absent until then.
   graftSavedUsd?: number;
-  // The footer's bestModel box; see modelChoice. A new session is made checked (2026-11-23); absent, as
-  // on every session from before, is unchecked.
-  bestModel?: boolean;
-  // The footer's plan box: while checked every prompt is a plan turn (see modelChoice and awaitingPlan).
+  // The footer's model button (S, O, F); see modelChoice. Absent, as on a new session, is fable.
+  model?: TurnModel;
+  // The footer's plan button: while it shows P every prompt is a plan turn (see awaitingPlan).
   planMode?: boolean;
 }
 
@@ -154,17 +153,23 @@ export function sortModels(values: string[], ids: Record<string, string>): strin
   });
 }
 
-// What a session's turns run on, in every tab on every host, hardwired by the user's rules (2026-11-23)
-// from the footer's plan and best boxes alone. Only the plain names sonnet, opus and fable are ever run or
-// advise; the whole Models tab is for reference. The CLI resolves each to its family's newest (5.5, 5.5
-// and 5.2 on all three hosts on 2026-11-22; srv's list has no fable row, but the name ran Fable 5.2 there).
-//   plan off, best off: Sonnet xhigh, Fable advisor      plan on, best off: Fable medium, no advisor
-//   plan off, best on:  Opus xhigh, Fable advisor        plan on, best on:  Fable xhigh, no advisor
+// The footer's model button steps through these in turn; its label is the first letter (S, O, F).
+export const TURN_MODELS = ["sonnet", "opus", "fable"] as const;
+export type TurnModel = (typeof TURN_MODELS)[number];
+
+// What a session's turns run on, in every tab on every host, hardwired by the user's rules (2026-11-28)
+// from the footer's model button alone; the plan button only makes them plan turns. Only the plain names
+// sonnet, opus and fable are ever run or advise; the whole Models tab is for reference. The CLI resolves
+// each to its family's newest (5.5, 5.5 and 5.2 on all three hosts on 2026-11-22; srv's list has no fable
+// row, but the name ran Fable 5.2 there).
+//   S: Sonnet xhigh, Fable advisor    O: Opus xhigh, Fable advisor    F (the default): Fable xhigh, no advisor
 // An advisor takes a model only: neither the CLI nor the API has an effort for it.
 // Max is never used: it cost 2.3x xhigh for no better result.
 // `names` (the host's list) only dresses the title: "Sonnet 5.5" for sonnet.
-export function modelChoice(best: boolean | undefined, plan = false, names: Record<string, string> = {}) {
-  const [model, effort, advisor] = plan ? ["fable", best ? "xhigh" : "medium", ""] : [best ? "opus" : "sonnet", "xhigh", "fable"];
+export function modelChoice(pick: TurnModel | undefined, names: Record<string, string> = {}) {
+  const model = pick ?? "fable";
+  const effort = "xhigh";
+  const advisor = model === "fable" ? "" : "fable";
   const name = (value: string) => names[value] || value;
   return { model, effort, advisor, title: `${name(model)} ${effort}, ${advisor ? "advisor " + name(advisor) : "no advisor"}` };
 }
@@ -172,8 +177,8 @@ export function modelChoice(best: boolean | undefined, plan = false, names: Reco
 // What Enter on an empty prompt sends to approve a plan, and the line under a plan that waits for it.
 export const PLAN_APPROVED = "The plan is approved. Implement it.";
 export const PLAN_WAIT = "======= Response to this plan is needed =======";
-// A plan waits for an answer while the plan box is still checked and the last turn was a plan turn that
-// ended well. Typed text then makes another plan turn, Enter approves, unchecking the box ends the planning.
+// A plan waits for an answer while plan mode is still on and the last turn was a plan turn that ended
+// well. Typed text then makes another plan turn, Enter approves, the plan button ends the planning.
 export function awaitingPlan(session: ClaudeSession | null | undefined): boolean {
   const last = session?.turns.at(-1);
   return !!session?.planMode && !!last?.plan && !last.planClosed && last.finished && !last.stopped && !last.error;

@@ -7,7 +7,7 @@
 // prompt editor.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { HostName, Tab } from "../../shared/config.ts";
-import { awaitingPlan, COMPACT_RESERVE, DEFAULT_CONTEXT_WINDOW, modelChoice, PLAN_APPROVED, PLAN_WAIT, quotaSpend, shortModel, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type RunningStatus } from "../../shared/types.ts";
+import { awaitingPlan, COMPACT_RESERVE, DEFAULT_CONTEXT_WINDOW, modelChoice, PLAN_APPROVED, PLAN_WAIT, quotaSpend, shortModel, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type RunningStatus } from "../../shared/types.ts";
 import { modelPicks, post, postHost, quotaUse } from "../api.ts";
 import { ask, say } from "../say.ts";
 import { cropRect } from "../cropRect.ts";
@@ -578,27 +578,18 @@ async function fork(count: number, turnId: string): Promise<void> {
   }
 }
 
-// The backend keeps the box with the session; a failed save puts it back.
-function setBestModel(event: Event): void {
-  const box = event.target as HTMLInputElement;
-  post(props.tab, "bestModel", { sessionId: props.session?.id, on: box.checked }).catch((error) => {
-    box.checked = !!props.session?.bestModel;
-    report(error);
-  });
+// The model button steps S, O, F; the plan button turns plan mode on (P) or off (-). The backend keeps
+// both with the session and sends it back, so the labels follow the session.
+function nextModel(): void {
+  const next = TURN_MODELS[(TURN_MODELS.indexOf(props.session?.model ?? "fable") + 1) % TURN_MODELS.length];
+  post(props.tab, "model", { sessionId: props.session?.id, model: next }).catch(report);
+}
+function togglePlan(): void {
+  post(props.tab, "planMode", { sessionId: props.session?.id, on: !props.session?.planMode }).catch(report);
 }
 
-// The plan box: while it is checked every prompt is a read-only plan turn. The backend keeps it with
-// the session; a failed save puts it back.
-function setPlanMode(event: Event): void {
-  const box = event.target as HTMLInputElement;
-  post(props.tab, "planMode", { sessionId: props.session?.id, on: box.checked }).catch((error) => {
-    box.checked = !!props.session?.planMode;
-    report(error);
-  });
-}
-
-// Enter on an empty prompt while a plan waits approves it: the backend unchecks the plan box with the
-// prompt, so the turn that implements the plan is an ordinary one (the best box picks its model).
+// Enter on an empty prompt while a plan waits approves it: the backend turns plan mode off with the
+// prompt, so the turn that implements the plan is an ordinary one (on the model button's model).
 async function approvePlan(): Promise<void> {
   if (sending) return;
   sending = true;
@@ -617,8 +608,6 @@ function approveKey(event: monaco.IKeyboardEvent): void {
 }
 
 const active = computed(() => !!props.status?.active);
-// The footer's bestModel box: a draft pane (no session yet) shows it checked, as the session its first prompt makes will be.
-const bestOn = computed(() => (props.session ? !!props.session.bestModel : true));
 const latest = computed(() => {
   void props.version;
   return turns().at(-1);
@@ -942,7 +931,7 @@ async function submit(text = draft.value, keepDraft = false, snips = false): Pro
 let sending = false;
 
 // approve: Enter on an empty prompt with a plan waiting (keepDraft is then true too, so it goes into
-// this session as it stands); the backend unchecks the plan box with it.
+// this session as it stands); the backend turns plan mode off with it.
 async function send(text: string, keepDraft: boolean, snips: boolean, approve = false): Promise<void> {
   if (!keepDraft && !(await deploySetupOk())) return;
   if (!keepDraft && !(await deployOk())) return;
@@ -1677,9 +1666,8 @@ onBeforeUnmount(() => {
           <div class="group">
             <button class="stop" data-help="stop button" :class="{ stopping: stopping && active }" aria-label="Stop" :disabled="!active" @click="stop">&#x25AA;</button>
             <button data-help="Cap button" :disabled="capturing || session?.trashed" @mousedown.prevent @click="capture">Cap</button>
-            <span class="pb-label">PB</span>
-            <span class="tick" data-help="plan box" :title="'Plan first: plan turns run on ' + modelChoice(bestOn, true, modelPicks[tab.host]?.names).title"><input type="checkbox" aria-label="plan" :checked="!!session?.planMode" :disabled="!session || session.trashed" @mousedown.prevent @change="setPlanMode" /></span>
-            <span class="tick" data-help="bestModel box" :title="'Turns run on ' + modelChoice(bestOn, false, modelPicks[tab.host]?.names).title"><input type="checkbox" aria-label="bestModel" :checked="bestOn" :disabled="!session || session.trashed" @mousedown.prevent @change="setBestModel" /></span>
+            <button class="pick" data-help="plan button" aria-label="plan mode" :title="session?.planMode ? 'Plan mode on: every prompt is a read-only plan turn' : 'Plan mode off'" :disabled="!session || session.trashed" @mousedown.prevent @click="togglePlan">{{ session?.planMode ? "P" : "-" }}</button>
+            <button class="pick" data-help="model button" aria-label="model" :title="'Turns run on ' + modelChoice(session?.model, modelPicks[tab.host]?.names).title" :disabled="!session || session.trashed" @mousedown.prevent @click="nextModel">{{ (session?.model ?? "fable")[0].toUpperCase() }}</button>
           </div>
         </div>
         <div class="stats">
@@ -1752,10 +1740,8 @@ onBeforeUnmount(() => {
 .pane .error-note { margin-top: 10px; background: #fdecec; border: 1px solid #f0bcbc; border-radius: 6px; padding: 8px 10px; }
 /* Stuck to the bottom of the box's visible part, so a long plan still shows that it waits for an answer. */
 .pane .plan-wait { position: sticky; bottom: 0; margin-top: 10px; background: #ffe9a8; border: 1px solid #d9a400; border-radius: 6px; padding: 6px 10px; color: #000; font-size: 14px; font-weight: 700; text-align: center; }
-.pane .pb-label { color: #000; font-size: 14px; font-weight: 700; }
-.pane .tick { display: inline-flex; align-items: center; }
-/* A disabled box lets the press through to its wrapper, which carries the hover text and the help. */
-.pane .tick input:disabled { pointer-events: none; }
+/* The plan and model buttons: one letter at a fixed width, so a new label never moves the row. */
+.pane .pick { width: calc(1ch + 20px); padding-inline: 0; color: #000; font-size: 16px; font-weight: 700; }
 .pane .run-arrow { font-weight: 700; margin-right: 6px; animation: run-blink 0.6s steps(1) infinite; }
 @keyframes run-blink { 50% { visibility: hidden; } }
 /* The prompt box: a frame around a Monaco editor. It grows with the text (--content-h, set by the

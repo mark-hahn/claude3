@@ -31,9 +31,9 @@
 //        gitHead { path, rev?, same? } -> { text, same? } (a file's text in the last commit, or in rev, a commit hash maybe with ^; path from the repo's top: "" when not in it, null when not text or too big; same, when asked: the file on disk is as rev has it)
 //        gitCommit { hash } -> { files: [{ x, y, path, from?, full }] } (the files that commit changed, against its first parent, as status entries)
 //        delete { sessionIds } -> {} (permanently remove those of them that are in the trash)
-//        bestModel { sessionId, on } -> {} (the session's model choice, the footer's box)
-//        planMode { sessionId, on } -> {} (the footer's plan box: while on, every prompt is a read-only plan turn on Fable; `prompt` with approve: true is
-//                                          Enter on an empty prompt with a plan waiting: it unchecks the box and sends PLAN_APPROVED as an ordinary turn)
+//        model { sessionId, model } -> {} (sonnet, opus or fable: the session's model choice, the footer's model button)
+//        planMode { sessionId, on } -> {} (the footer's plan button: while on, every prompt is a read-only plan turn; `prompt` with approve: true is
+//                                          Enter on an empty prompt with a plan waiting: it turns plan mode off and sends PLAN_APPROVED as an ordinary turn)
 //        commit { message } -> {} (add everything, commit, push) | push {} -> {} (git push, for a commit whose push failed) | gitWeb {} -> { url } (origin's https page) | gitGraph -> { lines: [{ text, hash, message }] } (git log --graph)
 //        each with term, 0 to 2: which of the tab's terminals, and cwd, the folder its shell starts in (the tab needn't be this host's). termRead { id, at, cols, rows } -> { id, at, text, reset, idle, exited } (its pty, started on first ask: its output past at, waiting up to 2s for some; reset: the whole last 1000 lines; idle: ms since the last output or key)
 //        termSend { data } -> {} (keys as typed) | termResize { cols, rows } -> {} | termClear {} -> {} (the buffer down to the prompt line) | termClose {} -> {} (a terminal the page took out, by its Close or its shell's exit: forgotten, a pty still running ended) (server/term.ts)
@@ -61,7 +61,7 @@ import * as os from "os";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import { FIRST_TABS, HOSTS, ORIGINS, STATS_URL, type HostName, type Tab } from "../shared/config.ts";
-import { ANSWER_MARK, AUTH_FAILED, awaitingPlan, CLI_MISSING, DEFAULT_CONTEXT_WINDOW, fileNote, imageNote, modelChoice, PLAN_APPROVED, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type RunningStatus, type ServerEvent, type StreamEvent } from "../shared/types.ts";
+import { ANSWER_MARK, AUTH_FAILED, awaitingPlan, CLI_MISSING, DEFAULT_CONTEXT_WINDOW, fileNote, imageNote, modelChoice, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type RunningStatus, type ServerEvent, type StreamEvent } from "../shared/types.ts";
 import { captureScreen, PNG_DATA_URI } from "./capture.ts";
 import { cliAliases } from "./cliAliases.ts";
 import { ClaudeCliRunner, copySessionTranscript, pruneCliDebug, setCliLog, swapSessionTranscripts, truncateSessionTranscript, type RunLimits } from "./claudeCli.ts";
@@ -365,7 +365,7 @@ function returnImages(files: string[]): string[] {
 
 async function submitPrompt(project: Project, body: Record<string, unknown>): Promise<{ sessionId: string }> {
   // approve: Enter on an empty prompt with a plan waiting. The turn that follows is an ordinary one, so
-  // the plan box is unchecked here, in this same request, never by a second one that could be lost.
+  // plan mode is turned off here, in this same request, never by a second one that could be lost.
   const approve = body.approve === true;
   const prompt = approve ? PLAN_APPROVED : String(body.prompt ?? "");
   const images = Array.isArray(body.images) ? body.images.map(String) : [];
@@ -379,7 +379,7 @@ async function submitPrompt(project: Project, body: Record<string, unknown>): Pr
   let session = project.sessions.find((entry) => entry.id === body.sessionId);
   if (!session) {
     // The pane's draft (no card picked): the session exists from its first prompt on.
-    session = { id: randomUUID(), name: firstWords(prompt), createdAt: Date.now(), updatedAt: Date.now(), trashed: false, turns: [], bestModel: true };
+    session = { id: randomUUID(), name: firstWords(prompt), createdAt: Date.now(), updatedAt: Date.now(), trashed: false, turns: [] };
     project.sessions.unshift(session);
   }
   if (!session.turns.length && !session.name) {
@@ -400,7 +400,7 @@ async function submitPrompt(project: Project, body: Record<string, unknown>): Pr
   // While the CLI waits on a background task the prompt joins that process instead; otherwise a
   // prompt sent during a run replaces it (the page asked first).
   const planning = session.planMode === true;
-  const { model, effort, advisor } = modelChoice(session.bestModel, planning);
+  const { model, effort, advisor } = modelChoice(session.model);
   if (!runner.canFollowUp(id, model, effort, advisor, planning ? "plan" : LIMITS.permissionMode) && (runs.has(id) || runner.isRunning(id))) {
     runner.stop(id);
     await runs.get(id);
@@ -473,9 +473,9 @@ async function sendCeilings(project: Project): Promise<void> {
 // Ported from claude2's runTurn, without files, stats, quota or notifications.
 async function runTurn(project: Project, session: ClaudeSession, prompt: string, images: string[], files: AttachedFile[] = []): Promise<void> {
   const workspacePath = project.tab.path;
-  // A plan turn runs the CLI in its read-only plan mode, on Fable with no advisor (modelChoice).
+  // A plan turn runs the CLI in its read-only plan mode, on the model button's model like any other turn.
   const planning = session.planMode === true;
-  const { model, effort, advisor } = modelChoice(session.bestModel, planning);
+  const { model, effort, advisor } = modelChoice(session.model);
   const wasFirstPrompt = session.turns.length === 0;
   // Context is a level: a run inherits where the last one that recorded one left off.
   const priorContext = session.turns.reduce((level, prior) => prior.contextUsed || (prior.cleared ? 0 : level), 0);
@@ -633,7 +633,7 @@ async function nameSession(project: Project, session: ClaudeSession, prompt: str
 // The Ctx popup's table: the transcript's counts with the CLI's own split of the fixed parts.
 async function ctxTable(project: Project, session: ClaudeSession): Promise<unknown> {
   let usage: Record<string, unknown> | null = null;
-  const { model, advisor } = modelChoice(session.bestModel);
+  const { model, advisor } = modelChoice(session.model);
   try {
     usage = await runner.contextUsage({
       sessionId: session.id,
@@ -658,7 +658,7 @@ function discardEmpty(project: Project, keep: string[]): void {
 }
 
 function addSession(project: Project): ClaudeSession {
-  const session: ClaudeSession = { id: randomUUID(), name: "", createdAt: Date.now(), updatedAt: Date.now(), trashed: false, turns: [], bestModel: true };
+  const session: ClaudeSession = { id: randomUUID(), name: "", createdAt: Date.now(), updatedAt: Date.now(), trashed: false, turns: [] };
   project.sessions.unshift(session);
   save(project);
   sendSession(project, session);
@@ -1011,11 +1011,14 @@ async function action(name: string, body: Record<string, unknown>): Promise<unkn
       }
       session.trashed = body.trashed === true;
       break;
-    case "bestModel":
-      session.bestModel = body.on === true;
+    case "model":
+      if (!TURN_MODELS.some((model) => model === body.model)) {
+        throw new Error(`Unknown model ${String(body.model)}.`);
+      }
+      session.model = body.model as ClaudeSession["model"];
       break;
     case "planMode": {
-      // Changing the box by hand ends any plan that waited: ticking it again must not revive it.
+      // The plan button ends any plan that waited: turning plan mode on again must not revive it.
       const last = session.turns.at(-1);
       if (last?.plan) {
         last.planClosed = true;
