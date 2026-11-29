@@ -9,6 +9,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import type { HostName } from "../../shared/config.ts";
 import { postHost } from "../api.ts";
+import { copy } from "../copy.ts";
 import { addLineDots, addWheelZoom, followFontSize, monaco } from "../monaco.ts";
 import MdView from "./MdView.vue";
 
@@ -194,7 +195,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="file-path" :class="{ tail }">{{ file.host }}: {{ file.path }}</div>
+  <div class="file-path" :class="{ tail }" data-help="Files editor path" @click="$event.altKey && copy(file.path, $event.currentTarget as HTMLElement)">{{ file.host }}: {{ file.path }}</div>
   <div v-if="note" class="file-note">{{ note }} <button v-if="refused" data-help="Files editor Reload" @click="reload">Reload</button></div>
   <div class="file-text" data-help="Files editor" data-mode="Files editor" @keydown.capture="onKey"><div ref="host"></div><MdView v-show="md" ref="mdView" :text="mdText" :size="mdSize" /></div>
 </template>

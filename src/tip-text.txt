@@ -461,6 +461,9 @@ Ctrl-D: delete the line. Ctrl-J: join lines. Ctrl-F: find. Ctrl-wheel: text size
 Ctrl-Alt-X: show the text as markdown, and back.
 Line dot: click selects the line, drag selects lines, shift-click extends.
 
+@Files editor path
+Alt-click: copy the file's path.
+
 @Files editor Reload
 Click: read the file again, dropping the edits that couldn't be saved.
 
