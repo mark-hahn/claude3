@@ -329,6 +329,7 @@ Delete or Ctrl-Z: revert the picked files to the last commit, after asking (a ne
 @Git diff
 Left: the file in the last commit. Right: the file on disk.
 Click a line number: open the file in Files at that line, closing the popup. In log view mode the Log button brings the popup back.
+Ctrl-Alt-X: anywhere in the popup while a diff is on show, the file (the right side; a deleted file's last text) shown as markdown, and back. Another file starts as a diff again.
 
 @Log row
 Click: log view mode: review the commit's changes in the Git popup, or show it in the one already open. The log stays usable beside it (no gray cover), the commit's line is highlighted and the Log button red; see the Log button. A diff on show covers the log: click its file row to close it first.
@@ -464,8 +465,8 @@ Line dot: click selects the line, drag selects lines, shift-click extends.
 Click: read the file again, dropping the edits that couldn't be saved.
 
 @markdown view
-The text being edited, shown rendered and read-only; a file opened rendered is read again when it changes on disk.
-Ctrl-Alt-X: back to editing. Esc: in the Snips, close them.
+The text being edited, or the Git diff's file, shown rendered and read-only; a file opened rendered is read again when it changes on disk.
+Ctrl-Alt-X: back to editing, or to the diff. Esc: in the Snips, close them.
 Alt-click on a code block: copy it.
 Ctrl-wheel: text size.
 

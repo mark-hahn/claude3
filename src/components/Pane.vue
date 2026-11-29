@@ -1084,8 +1084,8 @@ function onPageKey(event: KeyboardEvent): void {
     event.stopPropagation();
     setBigPrompt(!bigPrompt.value);
     promptBox?.focus();
-  } else if (event.code === "KeyX" && bigPrompt.value && !(event.target as HTMLElement).closest?.(".snips-text, .file-text")) {
-    // (In Snips and the file editor the same key is their own markdown view's.)
+  } else if (event.code === "KeyX" && bigPrompt.value && !(event.target as HTMLElement).closest?.(".snips-text, .file-text, .git-pop")) {
+    // (In Snips, the file editor and the Git popup the same key is their own markdown view's.)
     event.preventDefault();
     event.stopPropagation();
     const on = !promptMarkdown.value;

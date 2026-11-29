@@ -17,6 +17,7 @@ import { pick } from "../pick.ts";
 import { modifiedLine } from "../diffLine.ts";
 import { MessageHistory } from "../messageHistory.ts";
 import { monaco } from "../monaco.ts";
+import MdView from "./MdView.vue";
 
 const props = defineProps<{ tab: Tab; active: boolean; version: number; sessionNames: string[] }>();
 const emit = defineEmits<{ closed: []; dirty: [dirty: boolean]; noRepo: [none: boolean]; openFile: [path: string, line: number] }>();
@@ -164,6 +165,24 @@ let diffEditor: monaco.editor.IStandaloneDiffEditor | null = null;
 // its mtime on the right. shownKey: the row the editor's two texts belong to.
 const sides = { leftOf: "", before: "" as string | null, rightOf: "", mtime: NaN, after: "" as string | null };
 let shownKey = "";
+// Ctrl-Alt-X anywhere in the popup with a diff on show: the file (the diff's right side; a deleted
+// file's last text) rendered as markdown over the diff, and back. mdText follows every read, and
+// another row starts as a diff again.
+const md = ref(false);
+const mdText = ref("");
+const mdView = ref<InstanceType<typeof MdView>>();
+let mdBack: HTMLElement | null = null;
+// Capture phase, so Monaco never sees the press.
+async function onDiffKey(event: KeyboardEvent): Promise<void> {
+  if (!diffRow.value || diffNote.value || diffError.value || !event.ctrlKey || !event.altKey || event.metaKey || event.shiftKey || event.code !== "KeyX") return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!md.value) mdBack = document.activeElement as HTMLElement | null;
+  md.value = !md.value;
+  await nextTick();
+  // The view takes the focus for its scroll keys, and gives it back where it was.
+  (md.value ? mdView.value : mdBack)?.focus();
+}
 async function loadDiff(): Promise<void> {
   const row = diffRow.value;
   if (!row?.full || !diffEditor) return;
@@ -193,6 +212,7 @@ async function loadDiff(): Promise<void> {
     const after = disk.text === undefined ? sides.after : disk.text;
     const same = shownKey === key && before === sides.before && after === sides.after;
     Object.assign(sides, { leftOf, before, rightOf, mtime: disk.mtime, after });
+    mdText.value = after || before || "";
     diffError.value = "";
     if (same) return;
     // The same file read again keeps its place.
@@ -254,6 +274,7 @@ function openAt(line: number): void {
 // still as its commit left it (the same row again, or a parked review brought back after an edit).
 watch(() => diffRow.value?.key, () => {
   fresh.value = false;
+  md.value = false;
   sides.rightOf = "";
   void loadDiff();
 });
@@ -525,7 +546,7 @@ function onMessageKey(event: KeyboardEvent): void {
   <button ref="button" class="tab git" :class="{ dirty: files.length }" data-help="Git button" :title="failure || `Commit and push ${tab.path}: ${files.length} changed file${files.length === 1 ? '' : 's'}`" :disabled="noRepo" @click="toggle">
     G<span v-if="files.length">&nbsp;{{ files.length }}</span>
   </button>
-  <dialog ref="dialog" class="git-pop" :class="{ wide: diffRow }" @cancel="committing && $event.preventDefault()" @close="onClose" :closedby="review ? 'closerequest' : 'any'">
+  <dialog ref="dialog" class="git-pop" :class="{ wide: diffRow }" @cancel="committing && $event.preventDefault()" @close="onClose" @keydown.capture="onDiffKey" :closedby="review ? 'closerequest' : 'any'">
     <div class="git-main">
       <div class="git-head">
         <div class="git-title">{{ review ? `Commit ${review.hash.slice(0, 7)}: ${review.subject}` : `Source Control: ${tab.path}` }}</div>
@@ -563,7 +584,7 @@ function onMessageKey(event: KeyboardEvent): void {
       <div class="git-diff-path">{{ diffRow.from ? `${diffRow.from} → ${diffRow.path}` : diffRow.path }}</div>
       <div v-if="diffError" class="git-error">{{ diffError }}</div>
       <div v-else-if="diffNote">{{ diffNote }}</div>
-      <div v-show="!diffError && !diffNote" class="git-diff-text" data-help="Git diff" :class="{ opens: canOpen }"><div ref="diffHost"></div></div>
+      <div v-show="!diffError && !diffNote" class="git-diff-text" data-help="Git diff" data-mode="Git diff" :class="{ opens: canOpen }"><div ref="diffHost"></div><MdView v-if="md" ref="mdView" :text="mdText" /></div>
     </div>
   </dialog>
 </template>
@@ -586,6 +607,8 @@ function onMessageKey(event: KeyboardEvent): void {
 .git-diff-text { position: relative; flex: 1; min-height: 0; border: 1px solid var(--border); border-radius: 6px; }
 /* Inset just past the rounded corners, as the Files editor is. */
 .git-diff-text > div { position: absolute; inset: 3px; }
+/* Monaco's z-indexed parts (the diff's overview ruler) stay under the markdown view. */
+.git-diff-text > div:first-child { isolation: isolate; }
 /* A line number opens the file there. */
 .git-diff-text.opens :deep(.margin .line-numbers) { cursor: pointer; }
 .git-pop::backdrop { background: rgba(0, 0, 0, 0.15); }
