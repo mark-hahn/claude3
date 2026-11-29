@@ -456,6 +456,10 @@ on the laptop, and talks to each backend directly.
   `deploy` appends System32 and PowerShell's folder to PATH itself.
 - Windows writes the env key as `Path`; `childEnv` finds it case-insensitively before prepending
   `~/.local/bin`, where the CLI's installer puts it and where pm2/systemd shells leave it off.
+  So a `claude` there outranks any other on the host: srv had a native 2.1.319 there (auto-update
+  off) ahead of npm's 2.1.325 in `/usr/bin`, and its turns ran `fable` as Fable 5.1 until
+  2026-11-29 (the old one is now `~/.local/bin/claude-2.1.319.off`). Every CLI call goes through
+  `childEnv`, the Models pane's `cliVersion` included, so the version shown is the one that runs.
 - Pane history elements are built by script, so they get no Vue scope attribute: the pane's and
   sidebar's styles are global, prefixed `.pane` / `.sidebar`.
 - A tab must never be hidden with `display:none` / `v-show`: the browser loses every scroll position in it, and the pane's ResizeObserver runs at 0x0, drops the box's height clamp and sends the box to its bottom on return. `.offstage` keeps it laid out.

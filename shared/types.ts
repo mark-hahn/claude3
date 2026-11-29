@@ -160,8 +160,9 @@ export type TurnModel = (typeof TURN_MODELS)[number];
 // What a session's turns run on, in every tab on every host, hardwired by the user's rules (2026-11-28)
 // from the footer's model button alone; the plan button only makes them plan turns. Only the plain names
 // sonnet, opus and fable are ever run or advise; the whole Models tab is for reference. The CLI resolves
-// each to its family's newest (5.5, 5.5 and 5.2 on all three hosts on 2026-11-22; srv's list has no fable
-// row, but the name ran Fable 5.2 there).
+// each to its family's newest as that CLI build knows it (5.5, 5.5 and 5.2 on 2.1.325): an old CLI means
+// old models. srv ran fable as 5.1 until 2026-11-29, from a stale 2.1.319 in ~/.local/bin (see the
+// architecture note's gotchas).
 //   S: Sonnet xhigh, Fable advisor    O: Opus xhigh, Fable advisor    F (the default): Fable xhigh, no advisor
 // An advisor takes a model only: neither the CLI nor the API has an effort for it.
 // Max is never used: it cost 2.3x xhigh for no better result.

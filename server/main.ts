@@ -64,7 +64,7 @@ import { FIRST_TABS, HOSTS, ORIGINS, STATS_URL, type HostName, type Tab } from "
 import { ANSWER_MARK, AUTH_FAILED, awaitingPlan, CLI_MISSING, DEFAULT_CONTEXT_WINDOW, fileNote, imageNote, modelChoice, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type RunningStatus, type ServerEvent, type StreamEvent } from "../shared/types.ts";
 import { captureScreen, PNG_DATA_URI } from "./capture.ts";
 import { cliAliases } from "./cliAliases.ts";
-import { ClaudeCliRunner, copySessionTranscript, pruneCliDebug, setCliLog, swapSessionTranscripts, truncateSessionTranscript, type RunLimits } from "./claudeCli.ts";
+import { childEnv, ClaudeCliRunner, copySessionTranscript, pruneCliDebug, setCliLog, swapSessionTranscripts, truncateSessionTranscript, type RunLimits } from "./claudeCli.ts";
 import { contextTable } from "./contextStats.ts";
 import { fileActions, upload } from "./files.ts";
 import { commitFiles, GRAPH_ARGS, headText, layoutGraph, MESSAGE_ARGS, parseMessages, rewordHead, webUrl } from "./gitGraph.ts";
@@ -773,7 +773,8 @@ async function action(name: string, body: Record<string, unknown>): Promise<unkn
   }
   if (name === "cliVersion") {
     return await new Promise<{ version: string }>((resolve) => {
-      execFile("claude", ["--version"], (err, stdout) => resolve({ version: err ? "?" : (stdout.trim().split(/\s+/)[0] ?? "?") }));
+      // The runs' PATH, not the backend's own: srv had an old CLI in ~/.local/bin that only the runs found.
+      execFile("claude", ["--version"], { env: childEnv() }, (err, stdout) => resolve({ version: err ? "?" : (stdout.trim().split(/\s+/)[0] ?? "?") }));
     });
   }
   if (name === "speechmatics") {
