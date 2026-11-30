@@ -241,7 +241,7 @@ Typed text and Ctrl+Enter: another plan turn, to change the plan.
 Click while a plan waits: the planning is over and the next prompt is an ordinary one.
 
 @model button
-Click: the next model, S, O, F and round again. S: Sonnet xhigh with Fable as advisor. O: Opus xhigh with Fable as advisor. F: Fable xhigh, no advisor. A new session starts on F. The hover says which.
+Click: the next model, S, O, M, F and round again. S: Sonnet xhigh with Fable as advisor. O: Opus xhigh with Fable as advisor. M: Fable medium, no advisor. F: Fable xhigh, no advisor. A new session starts on F. The hover says which.
 
 @context stat
 Context used / where the CLI compacts it, in thousands of tokens. Red past it.

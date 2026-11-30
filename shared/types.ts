@@ -110,7 +110,7 @@ export interface ClaudeSession {
   turns: ClaudeTurn[];
   // What graft has saved this session, as of its last finished turn. Absent until then.
   graftSavedUsd?: number;
-  // The footer's model button (S, O, F); see modelChoice. Absent, as on a new session, is fable.
+  // The footer's model button (S, O, M, F); see modelChoice. Absent, as on a new session, is fable.
   model?: TurnModel;
   // The footer's plan button: while it shows P every prompt is a plan turn (see awaitingPlan).
   planMode?: boolean;
@@ -153,23 +153,25 @@ export function sortModels(values: string[], ids: Record<string, string>): strin
   });
 }
 
-// The footer's model button steps through these in turn; its label is the first letter (S, O, F).
-export const TURN_MODELS = ["sonnet", "opus", "fable"] as const;
+// The footer's model button steps through these in turn; its label is the first letter (S, O, M, F).
+// "medium" is not a model: it is Fable at medium effort, the one pick that isn't xhigh.
+export const TURN_MODELS = ["sonnet", "opus", "medium", "fable"] as const;
 export type TurnModel = (typeof TURN_MODELS)[number];
 
-// What a session's turns run on, in every tab on every host, hardwired by the user's rules (2026-11-28)
+// What a session's turns run on, in every tab on every host, hardwired by the user's rules (2026-11-29)
 // from the footer's model button alone; the plan button only makes them plan turns. Only the plain names
 // sonnet, opus and fable are ever run or advise; the whole Models tab is for reference. The CLI resolves
 // each to its family's newest as that CLI build knows it (5.5, 5.5 and 5.2 on 2.1.325): an old CLI means
 // old models. srv ran fable as 5.1 until 2026-11-29, from a stale 2.1.319 in ~/.local/bin (see the
 // architecture note's gotchas).
-//   S: Sonnet xhigh, Fable advisor    O: Opus xhigh, Fable advisor    F (the default): Fable xhigh, no advisor
+//   S: Sonnet xhigh, Fable advisor    O: Opus xhigh, Fable advisor
+//   M: Fable medium, no advisor       F (the default): Fable xhigh, no advisor
 // An advisor takes a model only: neither the CLI nor the API has an effort for it.
 // Max is never used: it cost 2.3x xhigh for no better result.
 // `names` (the host's list) only dresses the title: "Sonnet 5.5" for sonnet.
 export function modelChoice(pick: TurnModel | undefined, names: Record<string, string> = {}) {
-  const model = pick ?? "fable";
-  const effort = "xhigh";
+  const model = pick === "sonnet" || pick === "opus" ? pick : "fable";
+  const effort = pick === "medium" ? "medium" : "xhigh";
   const advisor = model === "fable" ? "" : "fable";
   const name = (value: string) => names[value] || value;
   return { model, effort, advisor, title: `${name(model)} ${effort}, ${advisor ? "advisor " + name(advisor) : "no advisor"}` };

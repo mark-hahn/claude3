@@ -31,7 +31,7 @@
 //        gitHead { path, rev?, same? } -> { text, same? } (a file's text in the last commit, or in rev, a commit hash maybe with ^; path from the repo's top: "" when not in it, null when not text or too big; same, when asked: the file on disk is as rev has it)
 //        gitCommit { hash } -> { files: [{ x, y, path, from?, full }] } (the files that commit changed, against its first parent, as status entries)
 //        delete { sessionIds } -> {} (permanently remove those of them that are in the trash)
-//        model { sessionId, model } -> {} (sonnet, opus or fable: the session's model choice, the footer's model button)
+//        model { sessionId, model } -> {} (sonnet, opus, medium or fable, as TURN_MODELS: the session's model choice, the footer's model button)
 //        planMode { sessionId, on } -> {} (the footer's plan button: while on, every prompt is a read-only plan turn; `prompt` with approve: true is
 //                                          Enter on an empty prompt with a plan waiting: it turns plan mode off and sends PLAN_APPROVED as an ordinary turn)
 //        commit { message } -> {} (add everything, commit, push) | push {} -> {} (git push, for a commit whose push failed) | gitWeb {} -> { url } (origin's https page) | gitGraph -> { lines: [{ text, hash, message }] } (git log --graph)
