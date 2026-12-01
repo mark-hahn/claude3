@@ -457,10 +457,10 @@ assert.equal(modelScopedWindow(undefined).pct, null);
   assert.equal(choice("opus"), "opus xhigh fable");
   assert.equal(choice("medium"), "fable medium ");
   assert.equal(choice("fable"), "fable xhigh ");
-  assert.equal(choice(undefined), "fable xhigh ");
+  assert.equal(choice(undefined), "opus xhigh fable");
   const names = { opus: "Opus 5.5", sonnet: "Sonnet 5.5", fable: "Fable 5.2" };
   assert.equal(modelChoice("sonnet", names).title, "Sonnet 5.5 xhigh, advisor Fable 5.2");
-  assert.equal(modelChoice(undefined, names).title, "Fable 5.2 xhigh, no advisor");
+  assert.equal(modelChoice(undefined, names).title, "Opus 5.5 xhigh, advisor Fable 5.2");
   // No list yet (a backend still asking its CLI): the names themselves.
   assert.equal(modelChoice("opus").title, "opus xhigh, advisor fable");
   // A plan waits for an answer while its box is checked and the last turn was a plan turn that ended well.

@@ -110,7 +110,7 @@ export interface ClaudeSession {
   turns: ClaudeTurn[];
   // What graft has saved this session, as of its last finished turn. Absent until then.
   graftSavedUsd?: number;
-  // The footer's model button (S, O, M, F); see modelChoice. Absent, as on a new session, is fable.
+  // The footer's model button (S, O, M, F); see modelChoice. Absent, as on a new session, is opus.
   model?: TurnModel;
   // The footer's plan button: while it shows P every prompt is a plan turn (see awaitingPlan).
   planMode?: boolean;
@@ -164,13 +164,13 @@ export type TurnModel = (typeof TURN_MODELS)[number];
 // each to its family's newest as that CLI build knows it (5.5, 5.5 and 5.2 on 2.1.325): an old CLI means
 // old models. srv ran fable as 5.1 until 2026-11-29, from a stale 2.1.319 in ~/.local/bin (see the
 // architecture note's gotchas).
-//   S: Sonnet xhigh, Fable advisor    O: Opus xhigh, Fable advisor
-//   M: Fable medium, no advisor       F (the default): Fable xhigh, no advisor
+//   S: Sonnet xhigh, Fable advisor    O (the default): Opus xhigh, Fable advisor
+//   M: Fable medium, no advisor       F: Fable xhigh, no advisor
 // An advisor takes a model only: neither the CLI nor the API has an effort for it.
 // Max is never used: it cost 2.3x xhigh for no better result.
 // `names` (the host's list) only dresses the title: "Sonnet 5.5" for sonnet.
 export function modelChoice(pick: TurnModel | undefined, names: Record<string, string> = {}) {
-  const model = pick === "sonnet" || pick === "opus" ? pick : "fable";
+  const model = pick === "medium" ? "fable" : (pick ?? "opus");
   const effort = pick === "medium" ? "medium" : "xhigh";
   const advisor = model === "fable" ? "" : "fable";
   const name = (value: string) => names[value] || value;

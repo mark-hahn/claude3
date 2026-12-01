@@ -581,7 +581,7 @@ async function fork(count: number, turnId: string): Promise<void> {
 // The model button steps S, O, M, F; the plan button turns plan mode on (P) or off (-). The backend keeps
 // both with the session and sends it back, so the labels follow the session.
 function nextModel(): void {
-  const next = TURN_MODELS[(TURN_MODELS.indexOf(props.session?.model ?? "fable") + 1) % TURN_MODELS.length];
+  const next = TURN_MODELS[(TURN_MODELS.indexOf(props.session?.model ?? "opus") + 1) % TURN_MODELS.length];
   post(props.tab, "model", { sessionId: props.session?.id, model: next }).catch(report);
 }
 function togglePlan(): void {
@@ -1667,7 +1667,7 @@ onBeforeUnmount(() => {
             <button class="stop" data-help="stop button" :class="{ stopping: stopping && active }" aria-label="Stop" :disabled="!active" @click="stop">&#x25AA;</button>
             <button data-help="Cap button" :disabled="capturing || session?.trashed" @mousedown.prevent @click="capture">Cap</button>
             <button class="pick" data-help="plan button" aria-label="plan mode" :title="session?.planMode ? 'Plan mode on: every prompt is a read-only plan turn' : 'Plan mode off'" :disabled="!session || session.trashed" @mousedown.prevent @click="togglePlan">{{ session?.planMode ? "P" : "-" }}</button>
-            <button class="pick" data-help="model button" aria-label="model" :title="'Turns run on ' + modelChoice(session?.model, modelPicks[tab.host]?.names).title" :disabled="!session || session.trashed" @mousedown.prevent @click="nextModel">{{ (session?.model ?? "fable")[0].toUpperCase() }}</button>
+            <button class="pick" data-help="model button" aria-label="model" :title="'Turns run on ' + modelChoice(session?.model, modelPicks[tab.host]?.names).title" :disabled="!session || session.trashed" @mousedown.prevent @click="nextModel">{{ (session?.model ?? "opus")[0].toUpperCase() }}</button>
           </div>
         </div>
         <div class="stats">
