@@ -690,9 +690,10 @@ export class ClaudeCliRunner {
           }
           const resultText = stringOf(message.result);
           const isError = message.is_error === true;
-          // The first result's text starts the answer: a background task finishing brings a second
-          // turn, and marking only that one's short text hid the real answer above it.
-          if (!isError && !answer.trim()) {
+          // The last result's text is the answer: each background task or Monitor event brings a
+          // turn of its own, and the ones before the last are progress notes. The system prompt
+          // asks for a last message that stands alone, so a closing note doesn't hide the answer.
+          if (!isError && resultText.trim()) {
             answer = resultText;
           }
           // Tool lines alone do not count as a response, so the result text still has to land after
@@ -944,6 +945,8 @@ function claude3SystemPrompt(contextWindow: number, planning = false): string {
     // Also read by the CLI's prompt-suggestion request, which otherwise favours "commit this" or
     // "push it" once a task is done.
     "The user does all git commits and pushes themselves and never asks Claude to. Never predict a commit or push prompt.",
+    // The page shows only the run's last result once it ends (markAnswer in main.ts).
+    "When the run ends the page shows only your last message; everything before it, including what you wrote when a background task or Monitor event woke you, is hidden. So the last message must stand alone with the whole answer, not just a note that a task finished.",
   ].join("\n");
 }
 
