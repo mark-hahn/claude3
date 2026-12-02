@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# The user's Android phones on adb over wifi, for any project's phone deploy (SKILL.md here).
+#   phones scan [serial...]  find the phones on wifi adb (default: all three), leave them connected
+#                            and print "<serial> <model> <ip>:5555" for each; exit 1 if any is missing.
+#   phones usb               switch every phone on the laptop's usb cable to adb over wifi.
+# Run it with bash on any host: on win (Git Bash) it runs itself in the laptop's wsl, and on srv
+# `usb` runs it there too, through Windows' OpenSSH server.
+set -uo pipefail
+
+PHONES=(56221JEBF01987 28231JEGR06978 3A121JEHN02086)
+declare -A NAME=([56221JEBF01987]="Pixel 9a" [28231JEGR06978]="Pixel 6a" [3A121JEHN02086]="Pixel 7a")
+LAN=192.168.1
+PORT=5555
+# The laptop's reserved address; its sshd's shell is PowerShell, and `wsl` there reaches wsl's adb.
+LAPTOP=mark@192.168.1.62
+SELF=/root/.claude/skills/phone-deploy/phones   # this script, where the laptop's wsl has it
+# srv only: the laptop's adb key, which the phones trust. An adb server started without it can't log in.
+VENDOR_KEY=/root/.android/wsl-adbkey
+PS=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
+# ponytail: Google's usb vendor id picks the phones out of usbipd's list; every phone is a Pixel.
+PHONE_VID=18d1
+ATTACH_WAIT_S=20
+TCPIP_SETTLE_S=4
+
+case $(uname -s) in MINGW* | MSYS*) exec env MSYS_NO_PATHCONV=1 wsl.exe -e bash "$SELF" "$@" ;; esac
+on_wsl() { grep -qi microsoft /proc/version; }
+
+scan() {
+  local want=("$@") hits ip dev serial model found=() s rc=0
+  ((${#want[@]})) || want=("${PHONES[@]}")
+  if [[ -f $VENDOR_KEY ]]; then
+    local pid
+    pid=$(pgrep -xo adb)
+    if [[ -n $pid ]] && ! tr '\0' '\n' </proc/"$pid"/environ | grep -q '^ADB_VENDOR_KEYS='; then
+      if [[ -n $(adb devices | tail -n +2 | grep .) ]]; then
+        echo "!! this host's adb server runs without $VENDOR_KEY and has devices on it; the phones will" >&2
+        echo "!! answer unauthorized until it is restarted with ADB_VENDOR_KEYS=$VENDOR_KEY" >&2
+      else
+        adb kill-server >/dev/null 2>&1
+      fi
+    fi
+    export ADB_VENDOR_KEYS=$VENDOR_KEY
+  fi
+  adb start-server >/dev/null 2>&1
+  hits=$(for i in $(seq 1 254); do (nc -z -w3 $LAN.$i $PORT 2>/dev/null && echo $LAN.$i) & done; wait)
+  for ip in $hits; do
+    dev=$ip:$PORT
+    # a phone's wifi dozes: one that just answered the scan can give "No route to host"
+    for _ in 1 2 3; do
+      ping -c2 -W1 "$ip" >/dev/null 2>&1
+      adb connect "$dev" 2>&1 | grep -q 'connected to' && break
+      sleep 1
+    done
+    if ! timeout 5 adb -s "$dev" wait-for-device 2>/dev/null; then
+      adb disconnect "$dev" >/dev/null 2>&1
+      continue
+    fi
+    serial=$(adb -s "$dev" shell getprop ro.serialno | tr -d '\r')
+    if [[ " ${want[*]} " == *" $serial "* && " ${found[*]} " != *" $serial "* ]]; then
+      model=$(adb -s "$dev" shell getprop ro.product.model | tr -d '\r')
+      echo "$serial $model $dev"
+      found+=("$serial")
+    else
+      adb disconnect "$dev" >/dev/null 2>&1
+    fi
+  done
+  for s in "${want[@]}"; do
+    [[ " ${found[*]} " == *" $s "* ]] || { echo "!! $s (${NAME[$s]:-unknown}) is not on wifi adb" >&2; rc=1; }
+  done
+  return $rc
+}
+
+usb_phones() { adb devices | awk -F'\t' '$2 == "device" && $1 !~ /:/ {print $1}'; }
+
+usb() {
+  if ! on_wsl; then
+    exec ssh -o BatchMode=yes -o ConnectTimeout=5 "$LAPTOP" "wsl -e bash $SELF usb"
+  fi
+  local busid state n=0 s model ip
+  adb start-server >/dev/null 2>&1
+  # Attach every phone the laptop has on usb to wsl, binding (sharing) it first if it never was.
+  # </dev/null: powershell.exe reads the loop's stdin and would swallow the other phones' lines.
+  while read -r busid state; do
+    if [[ $state == "Not shared" ]]; then
+      "$PS" -NoProfile -Command "usbipd bind --busid $busid" </dev/null | tr -d '\r' >&2
+    fi
+    if [[ $state != Attached ]]; then
+      echo "== attaching usb $busid to wsl" >&2
+      "$PS" -NoProfile -Command "usbipd attach --wsl --busid $busid" </dev/null | tr -d '\r' >&2
+    fi
+    n=$((n + 1))
+  done < <("$PS" -NoProfile -Command "usbipd list" | tr -d '\r' |
+    awk -v vid=$PHONE_VID '$2 ~ "^" vid ":" { st = /Not shared/ ? "Not shared" : /Attached/ ? "Attached" : "Shared"; print $1, st }')
+  ((n)) || { echo "!! no phone on the laptop's usb (usbipd list shows none)" >&2; return 1; }
+  for _ in $(seq $ATTACH_WAIT_S); do
+    (($(usb_phones | wc -l) >= n)) && break
+    sleep 1
+  done
+  adb devices | awk -F'\t' 'NR > 1 && $2 != "" && $2 != "device" && $1 !~ /:/ {print "!! " $1 " is " $2 " on usb (unlock it and allow usb debugging)"}' >&2
+  for s in $(usb_phones); do
+    model=$(adb -s "$s" shell getprop ro.product.model | tr -d '\r')
+    ip=$(adb -s "$s" shell ip -4 addr show wlan0 | grep -o 'inet [0-9.]*' | cut -d' ' -f2)
+    [[ -n $ip ]] || { echo "!! $s ($model) has no wifi address: is it on the home wifi?" >&2; continue; }
+    # adbd restarts on this; a phone already on tcp answers "error: closed". The rescan is the check.
+    adb -s "$s" tcpip $PORT >/dev/null 2>&1 || true
+    echo "$s $model $ip:$PORT"
+  done
+  sleep $TCPIP_SETTLE_S   # adbd restarts on tcpip; a scan straight after would find it gone
+}
+
+case ${1:-} in
+scan) shift; scan "$@" ;;
+usb) usb ;;
+*) echo "usage: phones scan [serial...] | phones usb" >&2; exit 2 ;;
+esac

@@ -192,6 +192,10 @@ on the laptop, and talks to each backend directly.
   a new project about to get a skeleton. `deploy` copies `skills/` (rsync, merged, never
   `--delete`) into `~/.claude/skills` on wsl, win and srv on every run, stale or not. It restates
   `runScript`, `deployNeeded` and `deployCheck`: change it with them.
+- `skills/phone-deploy/`: the skill every project follows to install on the phones: `phones scan`
+  finds them on wifi adb, `phones usb` switches the phones on the laptop's cable to wifi adb (from srv
+  through Windows' OpenSSH server at 192.168.1.62, whose `administrators_authorized_keys` holds
+  srv's root key). Nothing in claude3 uses it; `deploy` only copies it.
 - `run`: stops this repo's vite if one is running (it holds port 5310), `deploy --if-stale`, then
   starts vite detached (`setsid nohup`, output in `vite.log`), waits for its ready line, and exits. So starting the page also restarts any backend whose
   server code changed, cutting that backend's running turns. Page-only changes never restart one.

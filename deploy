@@ -106,7 +106,7 @@ pm2_rows() {
 }
 
 # skills/ to the host's ~/.claude/skills, where every project's Claude on it finds them (the
-# deployable skill: how a project's ./run should deploy). Merged in, never --delete: the folder
+# deployable skill: how a project's ./run should deploy; phone-deploy: installing on the phones). Merged in, never --delete: the folder
 # holds the user's other skills. rsync copies only what changed and prints a line for each.
 sync_skills() {
   case $1 in
