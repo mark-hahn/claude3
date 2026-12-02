@@ -42,8 +42,22 @@ function setPath(folder: string): void {
 // Sync, so openWith's folder isn't emptied by this running after it.
 watch(host, () => setPath(""), { flush: "sync" });
 
+// Which projects' own Snips hold any non-whitespace (the S on their line), asked of every project on
+// each open; a failed read keeps its last answer and is named in snipNote.
+const snipped = ref<Record<string, boolean>>({});
+const snipNote = ref("");
+async function loadSnipped(): Promise<void> {
+  const failed: string[] = [];
+  await Promise.all(props.tabs.map((tab) => post<{ text: string }>(tab, "projectSnips", {}).then(
+    (reply) => (snipped.value[tab.id] = /\S/.test(reply.text)),
+    () => void failed.push(`${tab.label} (${tab.host})`),
+  )));
+  snipNote.value = failed.length ? `The Snips couldn't be read for: ${failed.join(", ")}` : "";
+}
+
 function open(event?: MouseEvent): void {
   if (event?.ctrlKey) return openFlagged();
+  void loadSnipped();
   error.value = "";
   // Upper left, just under the button.
   const { left, bottom } = button.value!.getBoundingClientRect();
@@ -198,6 +212,7 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
       <button :disabled="!canCreate" data-help="Tabs Create button" @click="create">Create</button>
     </section>
     <div v-if="error" class="tabs-error">{{ error }}</div>
+    <div v-if="snipNote" class="tabs-error">{{ snipNote }}</div>
     <section class="tabs-names">
       <div
         v-for="tab in tabs"
@@ -226,7 +241,7 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
           @keydown.esc.prevent="finishRename(tab, false)"
           @blur="finishRename(tab, true)"
         />
-        <template v-else><span class="tab-dot" :class="{ due: !busy[tab.id], off: !busy[tab.id] && !highlighted[tab.id] }" :title="busy[tab.id] ? 'Responding' : highlighted[tab.id] ? 'Git or Run is highlighted' : undefined">&#x25CF;</span><span class="tabs-host">{{ tab.host }}:</span>{{ tab.label }}</template>
+        <template v-else><span class="tabs-snip" :class="{ off: !snipped[tab.id] }" title="Its own Snips aren't empty">S</span><span class="tab-dot" :class="{ due: !busy[tab.id], off: !busy[tab.id] && !highlighted[tab.id] }" :title="busy[tab.id] ? 'Responding' : highlighted[tab.id] ? 'Git or Run is highlighted' : undefined">&#x25CF;</span><span class="tabs-host">{{ tab.host }}:</span>{{ tab.label }}</template>
       </div>
     </section>
   </dialog>
@@ -277,6 +292,9 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
 .tabs-host { display: inline-block; min-width: 3em; margin-right: 6px; color: #4da3e0; }
 /* A name with no dot keeps the dot's room, so the names line up. */
 .tabs-name .tab-dot.off { visibility: hidden; }
+/* "S " ahead of a project whose own Snips aren't empty; the others keep its room, so the names line up. Wide enough for a bold S. */
+.tabs-snip { display: inline-block; min-width: 1.1em; }
+.tabs-snip.off { visibility: hidden; }
 .tabs-folders { flex: 1; min-height: 0; overflow: auto; }
 .tabs-folder { display: block; width: 100%; min-height: 0; padding: 2px 6px; border: none; border-radius: 4px; background: transparent; text-align: left; }
 /* Folders, apart from the files. A folder picker's files can't be picked, but stay solid black. */
