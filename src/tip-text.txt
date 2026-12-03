@@ -37,7 +37,7 @@ The label counts the changed files; highlighted when there are any. Off when the
 @Run button
 Click: run the project's ./run; its output shows in a dialog as it goes.
 Ctrl-click: force it: ./run with RESTART_VITE=1 and FORCE_DEPLOY=1, which restarts vite (reloading this page) and, in claude3, deploys and restarts every backend, copying every file whatever its version or time.
-Highlighted when files changed since the last deploy.
+Highlighted when files changed since the last deploy; a click then lists them first, in a dialog: OK (the Enter key) runs ./run, Cancel doesn't.
 
 @Tabs button
 Click: the Tabs dialog: create, open, close, rename or delete projects.
@@ -258,6 +258,10 @@ Fix it (when claude3's deploy stopped on tip-text.txt): a new session where Clau
 Deploy: run ./run first; the prompt stays in the box.
 Continue: send anyway (the Enter key).
 Cancel: don't send; the prompt stays in the box.
+
+@deploy list
+OK: run ./run (the Enter key).
+Cancel: don't run it. Esc does the same.
 
 @deploy setup
 Set up: a new session that writes the project's ./run with the deployable skill.

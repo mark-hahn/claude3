@@ -336,7 +336,7 @@ on the laptop, and talks to each backend directly.
   (`stamp_if_current`), else R stays lit with nothing for `./run` to copy; saving a file without changing
   it still lights R until the next Run. The tab row's R (Run) button is highlighted
   while the same check finds files; it is re-read for every project, open or closed, on showing, window focus,
-  session events, and a ./run's result.
+  session events, and a ./run's result. A click on R while it is highlighted first lists those files in a dialog (`deployListOk`, the check asked again): OK (Enter) starts the ./run, Cancel or Esc doesn't; the deploy warning's Deploy skips it.
 - **Deploy setup.** Before the deploy warning, a prompt in a project whose `Tab.deploySetup` (in its
   backend's `projects.json`) isn't "done" or "none" goes through `deploySetupOk` in Pane. With no
   flag it first asks the backend's `deployCheck` (`./run` there, parses, no CR, executable off
