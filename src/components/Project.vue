@@ -5,7 +5,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { HOSTS, type HostName, type Tab } from "../../shared/config.ts";
 import { typedPrompt, type ClaudeSession, type RunningStatus, type ServerEvent } from "../../shared/types.ts";
-import { authNeeded, listen, post, postHost } from "../api.ts";
+import { authNeeded, listen, post, postHost, quotaUse } from "../api.ts";
+import { overPace } from "../overPace.ts";
 import { ask, say } from "../say.ts";
 import { beep } from "../beep.ts";
 import { copy } from "../copy.ts";
@@ -105,6 +106,8 @@ const counts = computed(() => {
 });
 // The hosts whose Claude login has expired, any of which raises Re-Auth in every tab.
 const expired = computed(() => (Object.keys(authNeeded) as HostName[]).filter((host) => authNeeded[host]).join(", "));
+// Rechecked on each quota event, which every backend sends at the end of every turn; it takes no reading of its own.
+const paceOver = computed(() => overPace(quotaUse.value, Date.now()));
 const busy = (session: ClaudeSession): string => {
   const status = statuses.value[session.id];
   return status?.active ? (status.phase === "background" ? "background" : "running") : "";
@@ -506,8 +509,11 @@ onBeforeUnmount(() => {
     <aside class="sidebar">
       <div class="top">
         <div class="head">
-          <button v-if="showTrash" class="delete" data-help="trash delete button" :disabled="!picked.size" @click="deletePicked">&#x1F5D1;{{ picked.size ? ` ${picked.size}` : "" }}</button>
-          <button v-else class="clean" data-help="Clean button" :disabled="running || !visible.some((session) => session.turns.length)" @click="clean">Clean</button>
+          <span>
+            <span v-if="paceOver" class="pace-over" data-help="over pace dollar">$</span>
+            <button v-if="showTrash" class="delete" data-help="trash delete button" :disabled="!picked.size" @click="deletePicked">&#x1F5D1;{{ picked.size ? ` ${picked.size}` : "" }}</button>
+            <button v-else class="clean" data-help="Clean button" :disabled="running || !visible.some((session) => session.turns.length)" @click="clean">Clean</button>
+          </span>
           <button class="trash-toggle" data-help="Trash button" :class="{ active: showTrash }" @click="toggleTrash">Trash</button>
           <div class="row">
             <span class="counts" data-help="session counts" @click.ctrl="fakeExpiry">{{ counts.active }}/{{ counts.trashed }}</span>
@@ -604,7 +610,8 @@ onBeforeUnmount(() => {
 .sidebar .row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
 /* Equal side columns hold the Trash button at the row's center whatever sits beside it. */
 .sidebar .head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 7px; align-items: center; }
-.sidebar .head > :first-child { justify-self: start; }
+.sidebar .head > :first-child { justify-self: start; display: flex; align-items: center; gap: 4px; }
+.sidebar .pace-over { color: #c62828; font-size: 18px; font-weight: bold; }
 .sidebar .top button { height: 25px; min-height: 0; flex: none; padding: 0 8px; }
 .sidebar .trash-toggle.active { background: #fbd9d9; border-color: #e4a7a7; }
 .sidebar .tabs-input { height: 25px; padding: 0 8px; }

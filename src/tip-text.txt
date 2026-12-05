@@ -122,6 +122,10 @@ Click a folder: list it. Click a file (only when picking a file): pick it.
 @Clean button
 Click: move every session to the trash. Off while a session is running.
 
+@over pace dollar
+Shown when the 5h, 7d or Fable use is above its pace line, the dashed diagonal in the Settings
+graphs. Checked at the end of every turn, from the newest quota reading; it takes none of its own.
+
 @Trash button
 Click: show the trashed sessions, or back to the active ones.
 

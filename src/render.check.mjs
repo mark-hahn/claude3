@@ -5,6 +5,7 @@ import { AUTH_FAILED, awaitingPlan, imageNote, modelChoice, olderCli, quotaSpend
 import { extraBlankLines, headingEnter, joinLines } from "./blankLines.ts";
 import { cropRect } from "./cropRect.ts";
 import { modifiedLine } from "./diffLine.ts";
+import { overPace } from "./overPace.ts";
 import { keepOpen } from "./keepOpen.ts";
 import { MessageHistory } from "./messageHistory.ts";
 import { pick } from "./pick.ts";
@@ -30,6 +31,20 @@ import * as path from "node:path";
   assert.equal(quotaSpend(use(100), now), "$3.50");
   assert.equal(quotaSpend({ ...use(100), spentUsd: null }, now), "$0.00");
   assert.equal(quotaSpend(use(100, now / 1000 - 1), now), null, "reset since the reading");
+}
+
+// The sidebar's red $: a window above its pace line at the reading's time, a reset window ignored.
+{
+  const now = 1_000_000_000_000;
+  const hour = 3600;
+  // 5h window half gone at the reading: pace is 50%.
+  const use = (fivePct, fableReset = null, fablePct = 0) => ({ at: now, windows: [{ pct: fivePct, resetsAt: now / 1000 + 2.5 * hour }, { pct: 0, resetsAt: now / 1000 + 84 * hour }, { pct: fablePct, resetsAt: fableReset }], spentUsd: null });
+  assert.equal(overPace(null, now), false);
+  assert.equal(overPace(use(50), now), false, "on the line");
+  assert.equal(overPace(use(51), now), true);
+  assert.equal(overPace(use(51), now + 3 * hour * 1000), false, "reset since the reading");
+  assert.equal(overPace(use(0, null, 51), now), true, "Fable takes the 7d reset when it has none");
+  assert.equal(overPace({ ...use(51), windows: [{ pct: null, resetsAt: now / 1000 + hour }] }, now), false);
 }
 
 // Always a session open: Clean lands before the card is made, a burst of events makes one card,
