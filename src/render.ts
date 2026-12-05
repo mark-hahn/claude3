@@ -193,7 +193,7 @@ function inline(text: string): string {
   out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
   out = out.replace(/~~([^~]+)~~/g, "<del>$1</del>");
-  return out.replace(/\u0000(\d+)\u0000/g, (_match, index: string) => "<code>" + codes[Number(index)] + "</code>");
+  return out.replace(/\u0000(\d+)\u0000/g, (_match, index: string) => '<code data-help="inline code">' + codes[Number(index)] + "</code>");
 }
 
 interface ListItem {

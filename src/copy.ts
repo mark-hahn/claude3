@@ -4,10 +4,12 @@ export function copy(text: string, el: HTMLElement): void {
   void el.animate([{ backgroundColor: "#ffc9c9" }, { backgroundColor: "#ffc9c9" }], 200);
 }
 
-// Alt-click in a fenced code block copies just that block. For a capture-phase click listener on
-// whatever holds rendered markdown, so it wins over every other alt-click (a box's whole-text copy included).
+// Alt-click in a fenced code block or an inline code span copies just that text (no backticks). For a
+// capture-phase click listener on whatever holds rendered markdown, so it wins over every other alt-click
+// (a box's whole-text copy included).
 export function copyCodeBlock(event: MouseEvent): void {
-  const block = event.altKey ? (event.target as HTMLElement).closest("pre") : null;
+  const target = event.target as HTMLElement;
+  const block = event.altKey ? (target.closest("pre") ?? target.closest("code")) : null;
   if (!block) return;
   event.stopPropagation();
   event.preventDefault();

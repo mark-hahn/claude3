@@ -15,7 +15,7 @@ Ctrl-Alt-Z: the big prompt editor on or off (the prompt box full height left of 
 Ctrl-Alt-X: in the big prompt editor, the prompt shown as markdown, and back.
 Enter: anywhere outside a text box or the footer, selects and opens the last block; again, opens or closes its box.
 Ctrl-wheel: text size of the history, Files tree and editor, Log, Tail, Snips, terminal and the big prompt editor (each with its markdown view), each remembered.
-Alt-click: copies a bar's prompt, a box's text, a code block, a card's name, a Files row's path, a Log row's message.
+Alt-click: copies a bar's prompt, a box's text, a code block or inline code, a card's name, a Files row's path, a Log row's message.
 In a dialog: Enter presses its default button, Esc or a click on the gray outside closes it.
 Ctrl-R: reload the page (also in the terminal).
 
@@ -212,6 +212,9 @@ Click: show or hide this tool step's detail.
 
 @code block
 Alt-click: copy the block.
+
+@inline code
+Alt-click: copy just this code, without the backticks.
 
 @prompt box
 Ctrl+Enter: send. In an empty box, brings back the last prompt to edit or send as it is.
@@ -478,7 +481,7 @@ Click: read the file again, dropping the edits that couldn't be saved.
 @markdown view
 The text being edited, or the Git diff's file, shown rendered and read-only; a file opened rendered is read again when it changes on disk.
 Ctrl-Alt-X: back to editing, or to the diff. Esc: in the Snips, close them.
-Alt-click on a code block: copy it.
+Alt-click on a code block or inline code: copy it.
 Ctrl-wheel: text size.
 
 @Snips
