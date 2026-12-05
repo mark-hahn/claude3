@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# The headless test rig: a scratch copy of this repo in /tmp with its own backend, vite and HOME
+# on spare ports, so a change can be clicked through without a deploy and without touching the
+# live page (5310), the live backends (7310-7312) or ~/.claude3.
+#   ./rig up     copy the working tree, patch the copy's ports, (re)start its backend and vite;
+#                run it again after editing source to bring the copy up to date
+#   ./rig down   stop both and delete the copy and its HOME
+# Page: http://localhost:5320, with one project, "rig" (/tmp/c3rig-home/proj, a small git repo).
+# The page's console is mirrored to /tmp/c3rig/vite-console.log. In the copy the win and srv
+# backends and the stats server point at a dead port, and the CLI isn't signed in (scratch HOME).
+# Playwright with Chromium: /root/apps/tv/node_modules/playwright/index.mjs.
+# The global Testing rule (~/.claude/CLAUDE.md) applies: a test here runs only after the user says yes.
+set -euo pipefail
+cd "$(dirname "$0")"
+REPO=$PWD RIG=/tmp/c3rig RIG_HOME=/tmp/c3rig-home BACK=7320 VITE=5320 DEAD=http://127.0.0.1:9
+
+listener() { ss -ltnpH "sport = :$1" | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2; }
+
+# Stops whatever listens on the rig's ports, by pid and only when it runs from the copy: a pkill
+# on "server/main.ts wsl" or on vite would match the live ones too.
+stop() {
+  local port pid
+  for port in $BACK $VITE; do
+    pid=$(listener "$port") || true
+    [[ -n $pid ]] || continue
+    if [[ $(readlink "/proc/$pid/cwd") != "$RIG" ]]; then
+      echo "rig: port $port is held by pid $pid, which is not the rig; nothing stopped" >&2
+      exit 1
+    fi
+    kill "$pid"
+    for _ in {1..25}; do [[ -z $(listener "$port" || true) ]] && break; sleep 0.2; done
+  done
+}
+
+# A pattern that no longer matches means config.ts or vite.config.ts changed shape: fix the seds.
+patched() { grep -q -- "$1" "$2" || { echo "rig: could not patch $2 (expected $1); update ./rig" >&2; exit 1; }; }
+
+case ${1:-} in
+up)
+  stop
+  mkdir -p "$RIG" "$RIG_HOME/.claude3" "$RIG_HOME/proj"
+  rsync -a --delete --exclude node_modules --exclude .git --exclude dist --exclude graft --exclude '*.log' "$REPO/" "$RIG/"
+  ln -sfn "$REPO/node_modules" "$RIG/node_modules"
+  sed -i -E -e "s#(wsl: \{ port: )7310#\1$BACK#" -e "s#http://localhost:7310#http://localhost:$BACK#" \
+    -e "s#http://localhost:7311#$DEAD#" -e "s#http://hahnca.com:731[23]#$DEAD#" \
+    -e "s#\[\"5310\", \"4310\", \"7310\"\]#[\"$VITE\"]#" "$RIG/shared/config.ts"
+  patched "wsl: { port: $BACK" "$RIG/shared/config.ts"
+  patched "\[\"$VITE\"\]" "$RIG/shared/config.ts"
+  if grep -q 'hahnca.com:731\|localhost:731' "$RIG/shared/config.ts"; then echo "rig: the copy's config.ts still names a live backend; update ./rig" >&2; exit 1; fi
+  # Its own cache dir, or the scratch vite rewrites the real node_modules/.vite.
+  sed -i -E "s#server: \{ port: 5310, strictPort: true \}#server: { port: $VITE, strictPort: true }, cacheDir: '$RIG_HOME/vite-cache'#" "$RIG/vite.config.ts"
+  patched "port: $VITE, strictPort: true }, cacheDir" "$RIG/vite.config.ts"
+  if [[ ! -d $RIG_HOME/proj/.git ]]; then
+    echo "rig test project" > "$RIG_HOME/proj/README.md"
+    git -C "$RIG_HOME/proj" init -q
+    git -C "$RIG_HOME/proj" add -A
+    git -C "$RIG_HOME/proj" -c user.name=rig -c user.email=rig@localhost commit -qm "rig test project"
+  fi
+  [[ -f $RIG_HOME/.claude3/projects.json ]] ||
+    echo "[{\"id\":\"rig\",\"label\":\"rig\",\"host\":\"wsl\",\"path\":\"$RIG_HOME/proj\",\"open\":true,\"deploySetup\":\"done\"}]" > "$RIG_HOME/.claude3/projects.json"
+  # A bare environment, as the real backend has under systemd, so nothing of the calling
+  # session (a Claude session's own variables) reaches the scratch backend or its CLI runs.
+  (cd "$RIG" && env -i HOME="$RIG_HOME" PATH="$PATH" setsid nohup node server/main.ts wsl > "$RIG_HOME/backend.out" 2>&1 < /dev/null &)
+  (cd "$RIG" && setsid nohup "$RIG/node_modules/.bin/vite" > "$RIG_HOME/vite.out" 2>&1 < /dev/null &)
+  for _ in {1..75}; do
+    if [[ -n $(listener $BACK || true) ]] && curl -s -o /dev/null -m 2 "http://localhost:$VITE/"; then
+      echo "rig up: page http://localhost:$VITE  backend http://localhost:$BACK  project $RIG_HOME/proj"
+      echo "logs: $RIG_HOME/backend.out $RIG_HOME/vite.out $RIG/vite-console.log   stop: ./rig down"
+      exit 0
+    fi
+    sleep 0.2
+  done
+  echo "rig: did not come up in 15 seconds" >&2
+  tail -n 5 "$RIG_HOME/backend.out" "$RIG_HOME/vite.out" >&2
+  exit 1
+  ;;
+down)
+  stop
+  rm -rf "$RIG" "$RIG_HOME"
+  echo "rig down"
+  ;;
+*)
+  echo "usage: ./rig up | down" >&2
+  exit 2
+  ;;
+esac
