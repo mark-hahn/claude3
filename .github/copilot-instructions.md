@@ -15,8 +15,9 @@
 - never do a `find / ...`, it is too slow
 - when a claude or copilot chat is in ask mode instead of agent mode and i give you instructions that include writing or changing something that means i made a mistake -- stop and tell me to use agent mode
 - don't clean up debug logging until i tell you to
-- never do git commit, push, pop, or anything else that modifies git repo unless i tell you to
-- you can do git reads without permission
+- never do git commit, push, or anything else that modifies git repo or GitHub unless i tell you to
+- you can do without permission any git operation that leaves git and GitHub unchanged: git reads,
+  and `git stash` followed by `git stash pop` (2026-12-06)
 - don't deploy anything -- i will deploy before i test (`./deploy` copies the backend to the three hosts and restarts it; `./run` does the same for any host whose server code is out of date)
 - claude.md instructions are authorative and copilot-instructions.md should always be a copy of claude.md
 - when i say to save a rule, add it to CLAUDE.md (and mirror it in .github/copilot-instructions.md)

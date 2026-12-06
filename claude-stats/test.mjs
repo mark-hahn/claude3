@@ -64,6 +64,16 @@ async function main() {
   assert.equal(replayed.rows.length, 1, "a replayed row merges on its timestamp");
   assert.equal(replayed.readAt, now, "an older readAt never drags the lease backwards");
 
+  const judged = (at, pct) => call("POST", "/quota", { readAt: at, state: { windows: [{ key: "five", pct, resetsAt: 1 }] } });
+  await judged(now + 1000, 30);
+  let rows = (await call("GET", "/quota")).rows;
+  assert.deepEqual([rows.length, rows[1].five_pct, rows[1].five_resets], [2, 30, 1], "a reading sent with no row gets one made from its state");
+  await judged(now + 2000, 30);
+  assert.equal((await call("GET", "/quota")).rows.length, 2, "an unchanged reading folds into the newest point");
+  await judged(now + 1000 + 3_600_000, 30);
+  rows = (await call("GET", "/quota")).rows;
+  assert.equal(rows.length, 3, "unless that point is an hour old");
+
   const paused = now + 60_000;
   await call("POST", "/quota", { pausedUntil: paused });
   assert.deepEqual(await claim(), { poll: false, pausedUntil: paused }, "one host's 429 quiets them all");

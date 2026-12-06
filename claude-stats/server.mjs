@@ -40,8 +40,8 @@ try {
 }
 
 // The least time between two readings of the usage endpoint, counted from the last one that got
-// through: a touch under the pane's five-minute timer, so a tick that lands a hair early still
-// polls, and the fleet calls it about 13 times an hour at most (Update aside). claimedAt expires on its
+// through: the backends' timer (server/quota.ts `due`) asks again once the newest reading is this
+// old, so the fleet calls it about 13 times an hour at most (Update aside). claimedAt expires on its
 // own: a backend that claims and then dies mid-read costs one skipped cycle, not a stuck fleet.
 const quotaFreshMs = 4.5 * 60 * 1000;
 const quotaClaimMs = 30 * 1000;
@@ -69,6 +69,34 @@ function numberOf(value) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
+// Every reading leaves a point on the graphs, whoever took it: claude3's backends send their own
+// row, and a reader that sends only its state (finance's judge) gets one made here. A reading equal
+// to the newest point folds into it unless that point is an hour old. server/quota.ts's
+// rowFromState and rowChanged, copied, as this server imports nothing.
+const rowKeys = ["five_pct", "five_resets", "seven_pct", "seven_resets", "fable_pct", "fable_resets", "spent_usd", "limit_usd"];
+const foldMs = 60 * 60 * 1000;
+function rowFromState(state, at) {
+  const windows = Array.isArray(state.windows) ? state.windows : [];
+  const find = (key) => windows.find((window) => window && window.key === key) || {};
+  const value = (number) => (typeof number === "number" && Number.isFinite(number) ? number : null);
+  const [five, seven, model] = [find("five"), find("seven"), find("model")];
+  return {
+    at,
+    five_pct: value(five.pct), five_resets: value(five.resetsAt),
+    seven_pct: value(seven.pct), seven_resets: value(seven.resetsAt),
+    fable_pct: value(model.pct), fable_resets: value(model.resetsAt),
+    spent_usd: value(state.credits?.spentUsd), limit_usd: value(state.credits?.limitUsd),
+  };
+}
+function addReadingRow(quota, state, at) {
+  const row = rowFromState(state, at);
+  const newest = quota.rows[quota.rows.length - 1];
+  if (quota.rows.some((kept) => kept.at === at) || (newest && at - newest.at < foldMs && rowKeys.every((key) => (newest[key] ?? null) === row[key]))) {
+    return;
+  }
+  quota.rows = [...quota.rows, row].sort((left, right) => left.at - right.at);
+}
+
 // Rows are identified by their timestamp, so a replayed push is idempotent. readAt and pausedUntil
 // only ever move forward: a client with a slow clock can neither re-arm a spent lease nor cut short
 // someone else's 429 pause. Only a newer reading ends a pause.
@@ -94,6 +122,7 @@ function mergeQuota(body) {
     // subscription or window labels the pane needs before its first local reading lands.
     if (body.state && typeof body.state === "object") {
       quota.state = body.state;
+      addReadingRow(quota, body.state, readAt);
     }
   }
 }

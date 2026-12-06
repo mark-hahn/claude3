@@ -53,10 +53,13 @@ const fifteenMinutesMs = 15 * 60 * 1000;
 const finalReadingLeadMs = 2 * 60 * 1000;
 const finalRetryMs = 35 * 1000;
 const finalGiveUpMs = 10 * 1000;
-// The endpoint rate-limits the whole account (ten calls in five minutes draws a 429), so the only
-// timer is the one reading just before a window resets (armFinalReading): otherwise a reading is
-// taken when a Quotas pane opens or ticks, at a turn's end, or on Update, and the stats server's
-// lease shares one reading across every window.
+// The endpoint rate-limits the whole account (ten calls in five minutes draws a 429), so the stats
+// server's lease shares one reading across every backend and window. Every backend asks `due` every
+// 30s and reads once the newest reading is leaseMs old, so the graphs never fall more than about
+// five minutes behind, pane open or not. Readings are also taken when a Quotas pane opens, at a
+// turn's end, on Update, and just before a window resets (armFinalReading).
+// claude-stats' quotaFreshMs: the lease refuses a reading sooner than this after the last.
+const leaseMs = 4.5 * 60 * 1000;
 const fetchTimeoutMs = 5000;
 const SIGNED_OUT = "Claude is signed out on this host";
 const sharedTimeoutMs = 3000;
@@ -124,6 +127,8 @@ export class QuotaService {
   private inFlight: Promise<QuotaState> | null = null;
   private probeInFlight: Promise<void> | null = null;
   private lastReadAt = 0;
+  // When this backend last went to the endpoint, so `due` retries a failed reading every 2 minutes, not every 30s.
+  private triedAt = 0;
   private lastFailureReason: string | null = null;
   private pausedUntil = 0;
   private finalReadingFor = 0;
@@ -160,6 +165,18 @@ export class QuotaService {
     return (payload.readAt ?? 0) === paneReadAt && (payload.state.error ?? "") === paneError ? null : payload;
   }
 
+  // The backends' 30s timer: true when the stats server holds a reading this backend hasn't sent its
+  // pages, or the newest reading is old enough for the lease to allow the next. Never during a 429
+  // pause. With the stats server out it falls back on this backend's own last reading, and the
+  // failure is logged by that reading every few minutes rather than here every 30s.
+  public async due(): Promise<boolean> {
+    await this.ensureLoaded();
+    const meta = await httpJson("GET", "/quota/meta", undefined, sharedTimeoutMs, () => {});
+    const sharedAt = numberOf(meta?.readAt) ?? 0;
+    const paused = Math.max(numberOf(meta?.pausedUntil) ?? 0, this.pausedUntil) > Date.now();
+    return sharedAt > this.lastReadAt || (!paused && Date.now() - Math.max(sharedAt, this.lastReadAt) >= leaseMs && Date.now() - this.triedAt >= 2 * oneMinuteMs);
+  }
+
   private payload(): QuotaHistoryPayload {
     return { readAt: this.lastReadAt || null, rows: [...this.readings].sort((left, right) => left.at - right.at), state: this.state };
   }
@@ -191,6 +208,7 @@ export class QuotaService {
       this.state = { ...this.state, pausedUntil: this.pausedUntil || null, error: paused ? rateLimitedMessage(this.pausedUntil) : this.state.error };
       return this.state;
     }
+    this.triedAt = now;
     try {
       const credentials = await this.credentials();
       if (credentials.expiresAt !== null && credentials.expiresAt <= now) {

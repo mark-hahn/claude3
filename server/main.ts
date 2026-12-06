@@ -1455,6 +1455,8 @@ server.listen(host.port, host.bind, () => {
   void loadModels();
   // Rearms the reading before each quota window resets, which a restart (a deploy) drops.
   quota.shared(0, "").catch((error) => log(`Quota at start failed: ${errorText(error)}`));
+  // Keeps the graphs and footers within about five minutes of now, with no pane open or turn running.
+  setInterval(() => void quota.due().then(async (due) => { if (due) await sendQuota(); }, (error: unknown) => log(`Quota timer failed: ${errorText(error)}`)), 30 * 1000);
   quota.watchCredentials(() => setAuthNeeded(true));
   if (process.platform === "win32") {
     pruneCliDebug();

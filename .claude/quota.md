@@ -5,7 +5,11 @@ Read this before changing `server/quota.ts`, the quota part of `claude-stats/ser
 
 - The account's one quota history and the poll lease live on claude-stats, shared by all three
   backends; the local fallback files are `~/.claude3/quota-*.json`. The lease spaces readings 4.5
-  minutes apart (`quotaFreshMs`).
+  minutes apart (`quotaFreshMs`). Every backend asks `due` every 30s and reads when the lease
+  allows, so the graphs stay within about 5 minutes with no pane open (srv covers the nights).
+- Other readers share the lease: finance's judge (`server/src/quota-gate.js` on srv) posts only
+  its state. claude-stats makes a graph row from any posted state (`addReadingRow`), so every
+  reading lands on the graphs whoever took it.
 - The usage endpoint forgets a window's final value once it resets, so `armFinalReading` →
   `takeFinalReading` takes a reading 2 minutes before the soonest reset. A `final` claim passes
   the 4.5 minutes and a 429 pause. Each backend retries every 35s until one lands, so another
