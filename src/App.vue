@@ -3,7 +3,8 @@
 // and everything on its screen carry on while it is out of sight.
 import { computed, provide, reactive, ref, watch, watchEffect } from "vue";
 import { FIRST_TABS, type HostName, type Tab } from "../shared/config.ts";
-import { connect, post } from "./api.ts";
+import { connect, post, quotaUse } from "./api.ts";
+import { overPace } from "./overPace.ts";
 import { say } from "./say.ts";
 import Project from "./components/Project.vue";
 import Settings from "./components/Settings.vue";
@@ -15,6 +16,10 @@ import { byName, nextTab } from "./tabList.ts";
 
 // Once an hour, ask every host's Models list; the gear (and Settings' Models button) lights while it differs from what the pane last showed.
 watchModels();
+
+// The red $ left of Files. Rechecked on each quota event: every backend sends one with each new
+// reading (about every 5 minutes) and at the end of every turn; it takes no reading of its own.
+const paceOver = computed(() => overPace(quotaUse.value, Date.now()));
 
 // Every project on every host. Each backend's part is replaced when it sends its list; until then
 // it's the last one that backend sent, so a backend that is down still shows its tabs.
@@ -128,6 +133,7 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
         <span v-if="busy[tab.id] || highlighted[tab.id]" class="tab-dot" :class="{ due: !busy[tab.id] }">&#x25CF;</span>{{ tab.label }}
       </button>
       <span class="session-name">{{ sessionNames[current] }}</span>
+      <span v-if="paceOver" class="pace-over" data-help="over pace dollar">$</span>
       <button class="tab files-toggle" :class="{ active: side.startsWith('file') }" :aria-pressed="side.startsWith('file')" :disabled="!currentTab" data-help="Files button" @click="toggle('files')">Files</button>
       <button class="tab git-toggle" :class="{ active: side === 'git', 'log-view': logView[current] }" :aria-pressed="side === 'git'" :disabled="!currentTab || noRepo[current]" data-help="Log button" @click="toggle('git')">Log</button>
       <button class="tab tail-toggle" :class="{ active: side === 'tail' }" :aria-pressed="side === 'tail'" :disabled="!currentTab" data-help="Tail button" @click="toggle('tail')">Tail</button>
@@ -162,6 +168,7 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
 /* Takes the row's free space, so it is centered between the last tab and Files. A basis of 0 so it never wraps the row. */
 .tabs .session-name { flex: 1 1 0; min-width: 0; align-self: center; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tabs .files-toggle { margin-left: auto; }
+.tabs .pace-over { align-self: center; color: #c62828; font-size: 18px; font-weight: bold; }
 .tabs .files-toggle.active, .tabs .git-toggle.active, .tabs .tail-toggle.active, .tabs .term-toggle.active, .tabs .snips-toggle.active, .tabs .settings-toggle.active { background: #cfe8ff; border-color: #8fb8e0; }
 /* Light red (the Tabs button's): the Models list or a CLI version changed since the Models pane last showed it. The open pane's blue wins. */
 .tabs .settings-toggle.due:not(.active) { background: #fbd9d9; border-color: #e4a7a7; }
