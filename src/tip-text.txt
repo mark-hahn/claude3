@@ -143,9 +143,11 @@ Click: sign in to your Anthropic account again, on each host whose login expired
 
 @Re-Auth code box
 Paste the long code the sign-in page shows after you approve (not a 6-digit email code).
-Enter: send it. A wrong code starts this host's sign-in over.
+Enter: send it. A wrong code starts this host's sign-in over. A short number is taken for the email
+verification code: it isn't sent, and the dialog says where it goes.
 
 @Re-Auth buttons
+Copy link: copy this host's sign-in link, to paste into a browser already signed in to claude.ai (Firefox).
 Send code: send the pasted code for this host.
 Skip this host: go on to the next host without signing in here.
 Close: close the dialog.

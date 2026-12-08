@@ -6,6 +6,7 @@
 import { nextTick, ref } from "vue";
 import { HOSTS, type HostName } from "../../shared/config.ts";
 import { authNeeded, postHost } from "../api.ts";
+import { copy } from "../copy.ts";
 
 defineProps<{ needed: boolean }>();
 const emit = defineEmits<{ closed: [] }>();
@@ -64,6 +65,13 @@ async function reAuth(): Promise<void> {
 
 function sendCode(): void {
   if (!step.value?.url || !code.value.trim() || sending.value) return;
+  // A short number is claude.ai's email verification code, never the sign-in code: the CLI would
+  // refuse it and this host's sign-in would start over with a new page.
+  if (/^\d{4,8}$/.test(code.value.trim())) {
+    results.value.push(`${step.value.host}: ${code.value.trim()} is the email verification code. Type it into the sign-in page's "Enter verification code" box, approve there, then paste the long code the page shows next.`);
+    code.value = "";
+    return;
+  }
   sending.value = true;
   // A refusal means the CLI is gone, which the next loginResult reports.
   void postHost(step.value.host, "loginCode", { code: code.value.trim() }).catch(() => undefined);
@@ -92,10 +100,11 @@ function onClose(): void {
     <div class="auth-title">Claude sign-in</div>
     <div v-for="(line, index) in results" :key="index" class="auth-line">{{ line }}</div>
     <form v-if="step" class="auth-step" @submit.prevent="sendCode">
-      <div v-if="step.url"><strong>{{ step.host }}:</strong> <a :href="step.url" target="_blank" rel="noreferrer">open the sign-in page</a>, approve, then paste the code it shows.</div>
+      <div v-if="step.url"><strong>{{ step.host }}:</strong> Copy link and paste it into a browser signed in to claude.ai (or <a :href="step.url" target="_blank" rel="noreferrer">open the sign-in page</a> here), approve, then paste the code it shows.</div>
       <div v-else><strong>{{ step.host }}:</strong> starting…</div>
       <input ref="codeEl" v-model="code" data-help="Re-Auth code box" spellcheck="false" autocomplete="off" placeholder="authorization code" :disabled="!step.url || sending" />
       <div class="auth-buttons" data-help="Re-Auth buttons">
+        <button type="button" :disabled="!step.url" @click="copy(step.url, $event.currentTarget as HTMLElement)">Copy link</button>
         <button :disabled="!code.trim() || sending">{{ sending ? "Checking…" : "Send code" }}</button>
         <button type="button" @click="skip">Skip this host</button>
       </div>
