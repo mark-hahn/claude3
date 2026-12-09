@@ -422,8 +422,9 @@ export class ClaudeCliRunner {
       child.on("error", (error) => {
         settle(() => rejectBlock(new Error((error as NodeJS.ErrnoException).code === "ENOENT"
           ? `${CLI_MISSING} The "claude" command isn't on this backend's PATH (${env.PATH ?? process.env.PATH}). `
-            + `Usually a Claude Code update was cut off partway (a Windows or WSL restart during it). `
-            + `Reinstall it on this host: npm install -g @anthropic-ai/claude-code`
+            + `Claude Code's native install keeps it in ~/.local/bin, and its updates download a new version beside the old one before switching to it, `
+            + `so not even a cut-off update removes it: it was deleted, or never installed here. Reinstall it on this host: `
+            + (process.platform === "win32" ? `irm https://claude.ai/install.ps1 | iex (in PowerShell)` : `curl -fsSL https://claude.ai/install.sh | bash`)
           : `Could not start Claude CLI: ${error.message}`)));
       });
 

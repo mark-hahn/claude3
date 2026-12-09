@@ -119,9 +119,9 @@ Backends:
   and for a tab the host doesn't have. A Files tree or a terminal can be on another host than its
   tab (`treeHost`, roots kept as `<host>:<path>`). The Windows clipboard is on the laptop, so a
   srv tree asks wsl's backend (`clipHost`).
-- Every CLI call goes through `childEnv`, which puts `~/.local/bin` first on PATH (Windows spells
-  the key `Path`). A `claude` there outranks any other on the host, and is the version the Models
-  pane shows.
+- Every CLI call goes through `childEnv`, which puts `~/.local/bin` first on PATH. Each host has
+  only the native install there; an npm global one left no `claude` while it updated, or after a
+  cut-off update. `-p` runs never update the CLI.
 - Every backend git call sets `GIT_OPTIONAL_LOCKS=0`, so status polling never holds the index lock
   against a real `git add`. A project can be below its repo's top: status paths are from the top,
   so pathspecs are `:(top,literal)`.
