@@ -422,7 +422,12 @@ opening the folders on the way to each. More than 20 asks first.
 Text with a / (or \) matches a path ending in it, e.g. src/main.ts or a whole pasted path.
 Ending it in :<line> (src/main.ts:120) opens the first file found, with line numbers, centered on that line.
 Folders named .git and dist are never searched.
+While it runs, a line under the path says so, with a Stop; Enter again stops it and starts the new one.
 Esc: back to the tree.
+
+@Files search Stop button
+Click: stop the search that is running, on its host too. A search from / can take hours
+(a restic mount holds every snapshot), so start from a lower folder when you can.
 
 @Files Sel count
 How many files and folders are selected under this root, those out of sight in closed folders included.

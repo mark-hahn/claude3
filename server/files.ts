@@ -67,8 +67,9 @@ async function listFolder(folder: string): Promise<FileEntry[] | null> {
 // page) never do.
 // Links to folders aren't followed, or a link cycle would never end. Text with a slash (either way,
 // trailing ones dropped) is looked for in the whole path, ending in the name, so the files below a
-// folder it names don't all match too.
-async function findAll(root: string, text: string, nodeModules: boolean, graft: boolean): Promise<{ paths: string[] }> {
+// folder it names don't all match too. A walk from / can run for hours (a restic mount holds every
+// snapshot), so it quits when the page stops waiting (gone).
+async function findAll(root: string, text: string, nodeModules: boolean, graft: boolean, gone?: AbortSignal): Promise<{ paths: string[] }> {
   const wanted = text.toLowerCase().replaceAll("\\", "/").replace(/(.)\/+$/, "$1");
   const byPath = wanted.includes("/");
   const hits = (entry: FileEntry): boolean => {
@@ -82,6 +83,7 @@ async function findAll(root: string, text: string, nodeModules: boolean, graft: 
   };
   const paths: string[] = [];
   const walk = async (folder: string): Promise<void> => {
+    gone?.throwIfAborted();
     for (const entry of (await listFolder(folder)) ?? []) {
       if (entry.name === ".git" || entry.name === "dist" || (entry.name === "node_modules" && !nodeModules) || (entry.name === "graft" && !graft)) {
         continue;
@@ -368,13 +370,13 @@ async function fileInfo(item: string): Promise<object> {
   };
 }
 
-export const fileActions: Record<string, (body: Record<string, unknown>) => Promise<unknown>> = {
+export const fileActions: Record<string, (body: Record<string, unknown>, gone?: AbortSignal) => Promise<unknown>> = {
   fileInfo: (body) => fileInfo(absolute(body.path)),
   listFiles: async (body) => {
     const paths = Array.isArray(body.paths) ? body.paths.map(absolute) : [];
     return { listings: Object.fromEntries(await Promise.all(paths.map(async (folder) => [folder, await listFolder(folder)]))) };
   },
-  findFile: (body) => findAll(absolute(body.root), String(body.text ?? ""), body.nodeModules === true, body.graft === true),
+  findFile: (body, gone) => findAll(absolute(body.root), String(body.text ?? ""), body.nodeModules === true, body.graft === true, gone),
   readFile: (body) => readText(absolute(body.path), Number(body.known)),
   attachFile: (body) => attachFile(absolute(body.path)),
   waitFile: (body) => waitForChange(absolute(body.path), Number(body.known)),

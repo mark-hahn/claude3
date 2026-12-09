@@ -118,6 +118,8 @@ fs.symlinkSync(folder, path.join(folder, "zdir", "loop"));
 const find = async (text, nodeModules, graft) => (await fileActions.findFile({ root: folder, text, nodeModules, graft })).paths;
 assert.deepEqual(await find("NEW"), [inner, edited, `${edited}(1)`], "folders first, whatever the case");
 assert.deepEqual(await find("absent"), []);
+// A search the page has stopped quits.
+await assert.rejects(fileActions.findFile({ root: folder, text: "NEW" }, AbortSignal.abort()), { name: "AbortError" });
 // node_modules only when asked, the folder's own name included.
 const buried = path.join(folder, "zdir", "node_modules", "buried");
 fs.mkdirSync(path.dirname(buried));

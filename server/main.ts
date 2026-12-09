@@ -724,10 +724,11 @@ function removeSessions(project: Project, ids: string[]): void {
   send(project, { type: "removed", ids });
 }
 
-async function action(name: string, body: Record<string, unknown>): Promise<unknown> {
+// gone fires when the page drops the request (a Stop, a reload), so long work can quit.
+async function action(name: string, body: Record<string, unknown>, gone: AbortSignal): Promise<unknown> {
   // About the host, not one project, so they still work when it has none.
   if (Object.hasOwn(fileActions, name)) {
-    return await fileActions[name](body);
+    return await fileActions[name](body, gone);
   }
   if (name === "folders") {
     return await folders(String(body.path ?? ""), body.files === true);
@@ -1438,7 +1439,10 @@ const server = createServer((req, res) => {
     return;
   }
   if (req.method === "POST" && (url.pathname === "/upload" || url.pathname.startsWith("/api/"))) {
-    (url.pathname === "/upload" ? upload(req, url.searchParams) : readBody(req).then((body) => action(url.pathname.slice(5), body)))
+    // Also fires once the reply is sent, when nothing is left to stop.
+    const gone = new AbortController();
+    res.once("close", () => gone.abort());
+    (url.pathname === "/upload" ? upload(req, url.searchParams) : readBody(req).then((body) => action(url.pathname.slice(5), body, gone.signal)))
       .then((result) => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(result)))
       .catch((error) => res.writeHead(400, { "Content-Type": "application/json" }).end(JSON.stringify({ error: errorText(error) })));
     return;

@@ -280,18 +280,23 @@ async function goToTyped(): Promise<void> {
 }
 
 // Enter in the search box, with any modifiers, selects every name with the text in it, in the tree's
-// order, closed folders included, and opens the way to each. Queued, so the last press's text wins.
+// order, closed folders included, and opens the way to each. Queued, so the last press's text wins;
+// a press stops the search still running, as does its Stop (which also ends the backend's walk).
 const searchText = ref("");
 const searchNodeModules = ref(false);
 const searchGraft = ref(false);
 let searches: Promise<void> = Promise.resolve();
+// The search waiting on its backend, shown with a Stop.
+const finding = ref<{ text: string; stop: AbortController } | null>(null);
 
 // Text ending in :<line> looks for what is before it and opens the first one found centered on that line.
 async function findAll(text: string): Promise<void> {
   note.value = "";
   const [, name = text, line] = /^(.+):(\d+)$/.exec(text) ?? [];
+  const stop = new AbortController();
+  finding.value = { text: name, stop };
   try {
-    const { paths } = await postHost<{ paths: string[] }>(treeHost.value, "findFile", { root: root.value, text: name, nodeModules: searchNodeModules.value, graft: searchGraft.value });
+    const { paths } = await postHost<{ paths: string[] }>(treeHost.value, "findFile", { root: root.value, text: name, nodeModules: searchNodeModules.value, graft: searchGraft.value }, stop.signal).finally(() => (finding.value = null));
     if (!paths.length) {
       note.value = /[\\/]/.test(name) ? `No path here ends in "${name}".` : `No name here contains "${name}".`;
       return;
@@ -301,13 +306,15 @@ async function findAll(text: string): Promise<void> {
     await reveal(paths[0]!, paths.flatMap(wayTo));
     if (line) await openRow(paths[0]!, false, Number(line));
   } catch (problem) {
-    note.value = messageOf(problem);
+    if (!stop.signal.aborted) note.value = messageOf(problem);
   }
 }
 
 function search(): void {
   const text = searchText.value;
-  if (text) searches = searches.then(() => findAll(text));
+  if (!text) return;
+  finding.value?.stop.abort();
+  searches = searches.then(() => findAll(text));
 }
 
 // A srv tree's clipboard work is done by WSL's backend: the clipboard is on the laptop.
@@ -631,7 +638,10 @@ onMounted(async () => {
   if (saved !== undefined && tree.value?.clientHeight) tree.value.scrollTop = saved;
   else void showSelection();
 });
-onBeforeUnmount(() => window.clearInterval(poller));
+onBeforeUnmount(() => {
+  window.clearInterval(poller);
+  finding.value?.stop.abort();
+});
 </script>
 
 <template>
@@ -671,6 +681,10 @@ onBeforeUnmount(() => window.clearInterval(poller));
         {{ treeHost }}:
         <input v-if="rootText !== null" ref="rootInput" v-model="rootText" class="files-rename" spellcheck="false" aria-label="Folder path" data-mode="Files root path" @keydown.enter.prevent="goToTyped" @keydown.esc.prevent="rootText = null; focusTree()" @blur="rootText = null" />
         <template v-else>{{ withSeparator(root) }}<span class="files-relative">{{ shownBelowRoot }}</span></template>
+      </div>
+      <div v-if="finding" class="files-bar files-busy">
+        Searching for "{{ finding.text }}"…
+        <button data-help="Files search Stop button" @click="finding.stop.abort(); focusTree()">Stop</button>
       </div>
       <div v-if="note || listProblem" class="files-note">{{ note || listProblem }}</div>
       <div ref="tree" class="files-tree" data-help="Files tree" @scroll="saveScroll">
@@ -730,6 +744,8 @@ onBeforeUnmount(() => window.clearInterval(poller));
 .files-root { flex: none; padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
 .files-root:has(.files-rename) { display: flex; align-items: center; gap: 4px; }
 .files-relative { background: #fffbdf; }
+/* The orange of work under way, as on a row being copied. */
+.files-busy { background: #ffd9a8; border-radius: 8px; padding: 4px 8px; }
 .files-note { flex: none; background: #fbd9d9; border: 1px solid #e4a7a7; border-radius: 8px; padding: 4px 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* A grid so every row is as wide as the widest, and a selection's colour reaches the far edge when scrolled. */
 .files-tree { font-size: var(--files-font-size, 14px); flex: 1; min-height: 0; overflow: auto; padding: 4px 0; display: grid; align-content: start; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); user-select: none; }
