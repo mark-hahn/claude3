@@ -27,7 +27,7 @@ What each control does is in `src/tip-text.txt`, not here.
   cut for forks.
 - Other server files: `files.ts` (Files pane actions, `POST /upload`), `logs.ts` (Tail pane),
   `term.ts` (Term pane ptys), `gitGraph.ts` (log graph, a commit's files, reword), `login.ts`
-  (Re-Auth steps), `capture.ts` (PowerShell screen shot), `quota.ts`, `cliAliases.ts`, `stamp.ts`
+  (Re-Auth steps), `capture.ts` (PowerShell screen shot), `quota.ts`, `stamp.ts`
   (deploy stamp rules), `contextStats.ts` (the `ctx` action; nothing on the page asks for it now).
 - `src/App.vue`: the tab strip, the list of every project, and the right column's toggles (Files,
   Log, Tail, Term, Snips, Settings: one column, its state per tab in `sides[id]`).
@@ -121,7 +121,7 @@ Backends:
   srv tree asks wsl's backend (`clipHost`).
 - Every CLI call goes through `childEnv`, which puts `~/.local/bin` first on PATH. Each host has
   only the native install there; an npm global one left no `claude` while it updated, or after a
-  cut-off update. `-p` runs never update the CLI.
+  cut-off update. `-p` runs never update it, so backends run `claude update`.
 - Every backend git call sets `GIT_OPTIONAL_LOCKS=0`, so status polling never holds the index lock
   against a real `git add`. A project can be below its repo's top: status paths are from the top,
   so pathspecs are `:(top,literal)`.

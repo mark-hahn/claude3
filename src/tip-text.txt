@@ -68,7 +68,7 @@ Ctrl-click: the same for the global Snips, shared with claude2 and every project
 
 @Settings button
 Click: open or close the Settings pane (quotas, models).
-Light red: the models list, the model aliases in a CLI's program, or a CLI version on a host, changed since the Models tab last showed it (checked once an hour). Opening the Models tab clears it.
+Light red: the models list or a CLI version on a host changed since the Models tab last showed it (checked once an hour). Opening the Models tab clears it.
 
 @Tabs host
 Pick the host the new project is on; Path then picks a folder there.
@@ -506,8 +506,8 @@ Ctrl-wheel: text size.
 Click: show the quota graphs.
 
 @Settings Models
-Click: show the models the CLI lists now (asked each time): name, description, max effort and context window in tokens (from the Models API). Rows at the bottom with only a name are the CLI's other aliases (opusplan, best, the 1M sizes, in the order its program lists them), read from the program: documentation. The whole table is for reference: what a turn runs on is fixed by the footer's PB boxes. A line above the table shows the CLI version on each host, in red (host name and version) for any host older than another, or showing ? because it didn't answer.
-Light red: something in it changed on any host since you last opened it (the models, the aliases, a CLI version; checked once an hour). Clicking it asks all three hosts and clears the colour.
+Click: show the models the CLI lists now (asked each time): name, description, max effort and context window in tokens (from the Models API). The whole table is for reference: what a turn runs on is fixed by the footer's PB boxes. A line above the table shows the CLI version on each host, in red (host name and version) for any host older than another, or showing ? because it didn't answer.
+Light red: something in it changed on any host since you last opened it (the models or a CLI version; checked once an hour). Clicking it asks all three hosts and clears the colour.
 
 @Settings Update
 Click: ask for a new quota reading now.

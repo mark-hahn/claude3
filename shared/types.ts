@@ -247,8 +247,9 @@ export type ServerEvent =
   | { type: "returned"; sessionId: string; prompt: string; images: string[]; files: (AttachedFile & { dataUri: string })[]; notice?: string };
 
 // A backend's one event stream: its list of projects and whether its Claude login needs renewing,
-// on connect and at every change, the model list and default likewise, the plan's use on connect and at each turn's end, and each project's events marked with its id.
-export type StreamEvent = { type: "projects"; tabs: Tab[] } | { type: "auth"; needed: boolean } | { type: "quota"; use: QuotaUse } | { type: "modelPick"; pick: ModelList } | (ServerEvent & { tab: string });
+// on connect and at every change, the model list and default likewise, the plan's use on connect and at each turn's end,
+// a failed `claude update` (for a dialog), and each project's events marked with its id.
+export type StreamEvent = { type: "projects"; tabs: Tab[] } | { type: "auth"; needed: boolean } | { type: "quota"; use: QuotaUse } | { type: "modelPick"; pick: ModelList } | { type: "cliUpdateFailed"; text: string } | (ServerEvent & { tab: string });
 
 // The account's plan use from the backend's newest reading (one account behind every host): each
 // window's (5h, 7d, Fable) percent and reset in epoch seconds, and the month's extra-usage spend.

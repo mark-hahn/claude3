@@ -3,6 +3,7 @@
 import { reactive, ref } from "vue";
 import { HOSTS, type HostName, type Tab } from "../shared/config.ts";
 import type { ModelList, QuotaUse, RunningStatus, ServerEvent, StreamEvent } from "../shared/types.ts";
+import { say } from "./say.ts";
 
 // The backends whose Claude login needs renewing, as each last said.
 export const authNeeded = reactive<Record<HostName, boolean>>({ wsl: false, win: false, srv: false });
@@ -74,6 +75,7 @@ function openStream(host: HostName, stream: Stream): void {
     if (event.type === "projects") return onTabs(host, event.tabs);
     if (event.type === "auth") return void (authNeeded[host] = event.needed);
     if (event.type === "modelPick") return void (modelPicks[host] = event.pick);
+    if (event.type === "cliUpdateFailed") return void say(event.text);
     if (event.type === "quota") {
       if (event.use.at >= (quotaUse.value?.at ?? 0)) quotaUse.value = event.use;
       return;

@@ -29,7 +29,7 @@ Read this before changing `server/quota.ts`, the quota part of `claude-stats/ser
 - Settings' quota parts are `v-show`n, never removed, since the script draws into them by id. The
   ids are looked up inside the pane's own root (`byId`), as there is one instance per tab.
 - Models: token limits come from the Models API with the CLI's OAuth token, as the CLI's own list
-  has no such field. `modelAliases` reads the alias table out of the CLI binary's minified
-  JavaScript (`server/cliAliases.ts`); a binary with no such table makes the action throw.
-- `modelsChanged` skips a host that didn't answer, whose token-limits read failed, or whose
-  aliases couldn't be read. Without that the gear lights red with nothing visibly changed.
+  has no such field. The CLI's aliases (best, opusplan, the [1m] names) aren't shown: from 2.1.340
+  its binary no longer holds their table as text.
+- `modelsChanged` skips a host that didn't answer, or whose token-limits read failed. Without
+  that the gear lights red with nothing visibly changed.

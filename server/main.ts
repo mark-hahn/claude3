@@ -46,7 +46,6 @@
 //        quotaSync { readAt, error } -> { payload } (null when the pane already shows the newest)
 //        speechmatics { month, rescan } -> { payload } (the tv project's Speechmatics spend)
 //        models {} -> { payload: ModelList } (the CLI's model list asked fresh)
-//        modelAliases {} -> { aliases: string[] } (the aliases in the CLI's binary, read by server/cliAliases.ts: sonnet, opus, best, opusplan, ...; an error when the binary has no table)
 //        login -> { url } (starts this host's `claude auth login`) | loginCode { code } -> {} | loginCancel -> {}
 //        loginResult -> { done, account, error } (the page polls this; error is "" on success)
 //        fakeAuthNeeded -> {} (a test: raises this host's expired-login flag)
@@ -63,7 +62,6 @@ import { fileURLToPath } from "url";
 import { FIRST_TABS, HOSTS, ORIGINS, STATS_URL, type HostName, type Tab } from "../shared/config.ts";
 import { ANSWER_MARK, AUTH_FAILED, awaitingPlan, CLI_MISSING, DEFAULT_CONTEXT_WINDOW, fileNote, imageNote, modelChoice, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type RunningStatus, type ServerEvent, type StreamEvent } from "../shared/types.ts";
 import { captureScreen, PNG_DATA_URI } from "./capture.ts";
-import { cliAliases } from "./cliAliases.ts";
 import { childEnv, ClaudeCliRunner, copySessionTranscript, pruneCliDebug, setCliLog, swapSessionTranscripts, truncateSessionTranscript, type RunLimits } from "./claudeCli.ts";
 import { contextTable } from "./contextStats.ts";
 import { fileActions, upload } from "./files.ts";
@@ -769,9 +767,6 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
     setModels(list);
     return { payload: { ...modelPick(), contextTokens, limitsError } };
   }
-  if (name === "modelAliases") {
-    return { aliases: await cliAliases() };
-  }
   if (name === "cliVersion") {
     return await new Promise<{ version: string }>((resolve) => {
       // The runs' PATH, not the backend's own: srv had an old CLI in ~/.local/bin that only the runs found.
@@ -1454,6 +1449,18 @@ const server = createServer((req, res) => {
   res.writeHead(405).end();
 });
 
+// Claude Code updates itself only from an interactive session, never from the -p runs a backend
+// starts, so the backend runs its updater, at start and every 6 hours. The native install downloads
+// beside the running version and then switches to it, so this is safe while turns run.
+function updateCli(): void {
+  execFile("claude", ["update"], { env: childEnv(), timeout: 10 * 60 * 1000 }, (error, stdout, stderr) => {
+    const text = `${stdout}${stderr}`.trim();
+    if (!error) return log(`claude update: ${text.split("\n").at(-1)}`);
+    log(`claude update failed: ${text || error.message}`);
+    broadcast({ type: "cliUpdateFailed", text: `${hostName} backend: Claude Code's update failed. ${text || error.message}` });
+  }).stdin?.end();
+}
+
 server.listen(host.port, host.bind, () => {
   log(`claude3 ${hostName} backend on ${host.bind}:${host.port} for ${tabList().map((tab) => tab.label).join(", ")}`);
   void loadModels();
@@ -1462,6 +1469,8 @@ server.listen(host.port, host.bind, () => {
   // Keeps the graphs and footers within about five minutes of now, with no pane open or turn running.
   setInterval(() => void quota.due().then(async (due) => { if (due) await sendQuota(); }, (error: unknown) => log(`Quota timer failed: ${errorText(error)}`)), 30 * 1000);
   quota.watchCredentials(() => setAuthNeeded(true));
+  updateCli();
+  setInterval(updateCli, 6 * 60 * 60 * 1000);
   if (process.platform === "win32") {
     pruneCliDebug();
     setInterval(pruneCliDebug, 24 * 60 * 60 * 1000).unref();
