@@ -630,10 +630,16 @@ function putRun(text: string): void {
   const following = !dialog.open || dialog.scrollHeight - dialog.scrollTop - dialog.clientHeight < 40;
   runText.value = plain(text);
   if (!props.active) return;
-  if (!dialog.open) dialog.showModal();
-  if (following) void nextTick(() => (dialog.scrollTop = dialog.scrollHeight));
   // A failed ./run also gets a dialog of its own on top, since the output's is easy to OK unread.
+  // An output that says no more than the failure (no ./run, say) gets the error dialog alone.
   const failure = sessionStorage.getItem(runFailKey());
+  if (failure === runText.value) {
+    dialog.close();
+    runClosed();
+  } else {
+    if (!dialog.open) dialog.showModal();
+    if (following) void nextTick(() => (dialog.scrollTop = dialog.scrollHeight));
+  }
   if (failure && !runErrorEl.value!.open) {
     runErrorText.value = failure;
     runErrorEl.value!.returnValue = "";
