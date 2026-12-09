@@ -110,8 +110,11 @@ export interface ClaudeSession {
   turns: ClaudeTurn[];
   // What graft has saved this session, as of its last finished turn. Absent until then.
   graftSavedUsd?: number;
-  // The footer's model button (S, O, M, F); see modelChoice. Absent, as on a new session, is opus.
+  // The footer's model button (S, O, M, F, N); see modelChoice. Absent, as on a new session, is opus.
   model?: TurnModel;
+  // agy's own id for this session's Gemini conversation (server/agy.ts). Absent until an N turn runs,
+  // and again after a /clear or a fork that dropped Gemini turns: the next N turn then starts a new one.
+  agyId?: string;
   // The footer's plan button: while it shows P every prompt is a plan turn (see awaitingPlan).
   planMode?: boolean;
 }
@@ -153,10 +156,15 @@ export function sortModels(values: string[], ids: Record<string, string>): strin
   });
 }
 
-// The footer's model button steps through these in turn; its label is the first letter (S, O, M, F).
-// "medium" is not a model: it is Fable at medium effort, the one pick that isn't xhigh.
-export const TURN_MODELS = ["sonnet", "opus", "medium", "fable"] as const;
+// The footer's model button steps through these in turn; its label is the first letter (S, O, M, F, N).
+// "medium" is not a model: it is Fable at medium effort, the one Claude pick that isn't xhigh.
+// "neon" is Google's Gemini 4 Neon, run by the Antigravity CLI (server/agy.ts), not by Claude Code.
+export const TURN_MODELS = ["sonnet", "opus", "medium", "fable", "neon"] as const;
 export type TurnModel = (typeof TURN_MODELS)[number];
+// ponytail: the one Gemini model, hardwired like Claude's three; agy's id for a run is this plus "-<effort>".
+export const NEON = "gemini-4-neon";
+// A turn's model says which CLI ran it.
+export const isGemini = (model: string): boolean => model.startsWith("gemini-");
 
 // What a session's turns run on, in every tab on every host, hardwired by the user's rules (2026-11-29)
 // from the footer's model button alone; the plan button only makes them plan turns. Only the plain names
@@ -169,7 +177,11 @@ export type TurnModel = (typeof TURN_MODELS)[number];
 // An advisor takes a model only: neither the CLI nor the API has an effort for it.
 // Max is never used: it cost 2.3x xhigh for no better result.
 // `names` (the host's list) only dresses the title: "Sonnet 5.5" for sonnet.
+//   N: Gemini 4 Neon xhigh through agy, no advisor (the user's pick, 2026-12-09).
 export function modelChoice(pick: TurnModel | undefined, names: Record<string, string> = {}) {
+  if (pick === "neon") {
+    return { model: NEON, effort: "xhigh", advisor: "", title: "Gemini 4 Neon xhigh (Antigravity), no advisor" };
+  }
   const model = pick === "medium" ? "fable" : (pick ?? "opus");
   const effort = pick === "medium" ? "medium" : "xhigh";
   const advisor = model === "fable" ? "" : "fable";

@@ -7,8 +7,11 @@ import { HOSTS, type HostName } from "../shared/config.ts";
 import { sortModels, type ModelList } from "../shared/types.ts";
 import { postHost } from "./api.ts";
 
-export type ModelRow = { model: string; id: string; name: string; effort: string; tokens: string };
-export type HostModels = { rows: ModelRow[]; version: string; limitsError: string };
+// agy: a row of agy's list (Gemini's models, and what else Antigravity offers), which goes under Claude's.
+export type ModelRow = { model: string; id: string; name: string; effort: string; tokens: string; agy?: true };
+// agyError: why this host's agy gave no list (not installed, or signed out there).
+export type HostModels = { rows: ModelRow[]; version: string; limitsError: string; agyError: string };
+type AgyList = { rows: { model: string; name: string; effort: string; tokens: number }[]; error: string };
 
 const KEY = "claude3.models";
 const HOUR = 3600e3;
@@ -21,16 +24,18 @@ export const modelsChanged = ref(differs(saved()));
 
 async function loadHost(host: HostName): Promise<HostModels> {
   const [reply, version] = await Promise.all([
-    postHost<{ payload: ModelList & { contextTokens: Record<string, number>; limitsError: string } }>(host, "models", {}),
+    postHost<{ payload: ModelList & { contextTokens: Record<string, number>; limitsError: string; agy?: AgyList } }>(host, "models", {}),
     postHost<{ version: string }>(host, "cliVersion", {}).then((r) => r.version, () => "?"),
   ]);
-  const { models, names, ids, contextTokens, limitsError } = reply.payload;
+  const { models, names, ids, contextTokens, limitsError, agy } = reply.payload;
+  // A model's window is known once a turn has run on it there (1,048,576 reads 1M). A backend not yet redeployed sends no agy list.
+  const agyRows = (agy?.rows ?? []).map((row): ModelRow => ({ model: row.model, id: "", name: row.name, effort: row.effort, tokens: !row.tokens ? "" : row.tokens >= 1e6 ? `${+(row.tokens / 1e6).toFixed(1)}M` : `${Math.round(row.tokens / 1000)}K`, agy: true }));
   // The CLI lists a model's efforts weakest first, so the last is its max (none for Haiku 4.5).
   const rows = sortModels(Object.keys(models), ids).map((model) => {
     const tokens = contextTokens[ids[model] ?? ""];
     return { model, id: ids[model] || "", name: names[model] || "", effort: models[model].at(-1) ?? "", tokens: !tokens ? "" : tokens >= 1e6 ? `${tokens / 1e6}M` : `${tokens / 1000}K` };
   });
-  return { rows, version, limitsError };
+  return { rows: [...rows, ...agyRows], version, limitsError, agyError: agy?.error ?? "" };
 }
 
 // Asks every host. `opened`: the pane is showing this, so it counts as seen. A host that didn't answer
@@ -44,7 +49,9 @@ export async function checkModels(opened = false): Promise<Record<HostName, Host
     const m = got[i];
     // A failed token-limits read (limitsError) leaves every Tokens cell empty, which would look like a change.
     if (m instanceof Error || m.version === "?" || m.limitsError) return;
-    s.latest[host] = JSON.stringify([m.version, m.rows]);
+    // A failed agy list keeps the agy rows last seen, so a host where agy is signed out, or fails once, is no change.
+    const agyBefore = m.agyError && s.latest[host] ? (JSON.parse(s.latest[host]!) as [string, ModelRow[]])[1].filter((row) => row.agy) : [];
+    s.latest[host] = JSON.stringify([m.version, [...m.rows, ...agyBefore]]);
     // A copy saved while the CLI's aliases were part of it (three parts) is taken as seen, not as a change.
     const before = s.seen[host] === undefined ? undefined : (JSON.parse(s.seen[host]!) as unknown[]).length;
     if (opened || before !== 2) s.seen[host] = s.latest[host];

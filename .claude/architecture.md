@@ -25,10 +25,12 @@ What each control does is in `src/tip-text.txt`, not here.
 - `server/claudeCli.ts`: `ClaudeCliRunner` spawns the CLI and parses its stream into the response
   text; stop, follow-up, titles, commit messages, the model list; `childEnv`; transcript copy and
   cut for forks.
+- `server/agy.ts`: Gemini turns (the footer's N). `AgyRunner` drives Google's Antigravity CLI over
+  `agy acp` (JSON-RPC on stdio), a process per turn; also agy's model list, usage and `handoff`.
 - Other server files: `files.ts` (Files pane actions, `POST /upload`), `logs.ts` (Tail pane),
   `term.ts` (Term pane ptys), `gitGraph.ts` (log graph, a commit's files, reword), `login.ts`
   (Re-Auth steps), `capture.ts` (PowerShell screen shot), `quota.ts`, `stamp.ts`
-  (deploy stamp rules), `contextStats.ts` (the `ctx` action; nothing on the page asks for it now).
+  (deploy stamp rules), `contextStats.ts` (the `ctx` action, unused by the page).
 - `src/App.vue`: the tab strip, the list of every project, and the right column's toggles (Files,
   Log, Tail, Term, Snips, Settings: one column, its state per tab in `sides[id]`).
 - `src/components/Project.vue`: one tab: its events, session list, sidebar, dividers, and the
@@ -50,8 +52,8 @@ What each control does is in `src/tip-text.txt`, not here.
   in `~/.claude-stats/data.json`): the quota history and poll lease, and the Snips' texts. Plain
   node, imports nothing from the repo. `./deploy stats` deploys it alone under its own version,
   so changing it restarts no backend.
-- `rig`: the headless test rig. `./rig up` makes a scratch copy with its own backend and vite on
-  spare ports, `./rig down` removes it; its header comment has the details.
+- `rig`: the headless test rig (`./rig up`, `./rig down`): a scratch copy with its own backend and
+  vite on spare ports; details in its header comment.
 - `skills/`: Claude Code skills that `deploy` copies into `~/.claude/skills` on all three hosts
   on every run (merged, never `--delete`). `skills/deployable/SKILL.md` restates `runScript`,
   `deployNeeded` and `deployCheck`: change it with them. `skills/phone-deploy/` is only carried.
@@ -74,24 +76,26 @@ What each control does is in `src/tip-text.txt`, not here.
   whether the transcript exists, and `/clear` swaps transcript files so the id stays. Fork copies
   the whole session and transcript under a new id, then cuts the original back to the chosen bar,
   transcript included (old file kept `.bak`).
+- **Gemini.** An N turn goes to `AgyRunner`, not the CLI. agy keeps its own conversation, its id in
+  `session.agyId` (`session/resume`; none starts one). Neither CLI sees the other's turns, so
+  `handoff` puts the missed ones' prompts and final answers ahead of the prompt sent. `/clear`
+  empties both sides. A fork has agy copy its conversation; agy can't cut one, so the original
+  lets its id go when a Gemini turn is cut. `AgyUnavailable` (agy missing or signed out) returns
+  the prompt like `CLI_MISSING`.
 - **Pictures and files.** Cap asks a laptop backend (a srv tab asks wsl's). Unsent ones wait per
   session in IndexedDB. On send the tab's backend writes them under
   `~/.claude3/images|files/<session id>/` and appends a note per item to the prompt (`imageNote`,
-  `fileNote`), which `typedPrompt` strips for display. A sent picture is permanent in its session.
-  Paste and drop check a file in the page (`pastedFile`) with a copy of `attachFile`'s size limit
+  `fileNote`), which `typedPrompt` strips for display. Paste and drop check a file in the page (`pastedFile`) with a copy of `attachFile`'s size limit
   and kinds (`server/files.ts`): change both together.
-- **Run and deploy.** R → `POST /api/run` → the project's `./run`, its output shown as it goes. R
-  is lit while `deployNeeded` finds files newer than the project's `.deployed` stamp.
+- **Run and deploy.** R → `POST /api/run` → the project's `./run`; see `.claude/deploy.md`.
 - **Re-Auth.** A turn whose error matches `AUTH_FAILED` sets its host's flag
   (`~/.claude3/auth-needed`, an `auth` event). If the API never started answering, the turn is
   dropped and the prompt goes back to the box (`returned`). Any host's flag raises Re-Auth in
-  every tab; a sign-in or an answered turn clears it. To test it while signed in, ctrl-click the
-  sidebar's session counts (`fakeAuthNeeded`). A missing CLI (`CLI_MISSING`) returns the prompt
+  every tab; a sign-in or an answered turn clears it. A missing CLI (`CLI_MISSING`) returns the prompt
   the same way.
 - **Storage.** Per host under `~/.claude3/`: `projects.json`, `sessions/<project path as a file
   name>.json` (written whole through a temp file), `windows.json`, `<host>.log`, `debug/`,
-  `images/`, `files/`, `run-<tab>.*`. In the browser: drafts and view state in localStorage,
-  unsent pictures and files in IndexedDB.
+  `images/`, `files/`, `run-<tab>.*`. In the browser: drafts and view state in localStorage.
 
 ## Gotchas
 
@@ -146,8 +150,8 @@ Projects and sessions:
   task or Monitor event wakes the CLI for a turn of its own, and `claude3SystemPrompt` asks for a
   last message that stands alone.
 - Run settings are fixed in `LIMITS` (`server/main.ts`). A run's model, effort and advisor come
-  only from `modelChoice`, by the session's `model` (S, O, M, F in the footer). Only the plain
-  names `sonnet`, `opus` and `fable` run, and `effortArgs` refuses `max`. The Models table is for
+  only from `modelChoice`, by the session's `model` (S, O, M, F, N in the footer). Of Claude's only
+  the plain names `sonnet`, `opus` and `fable` run, and `effortArgs` refuses `max`. The Models table is for
   reference and picks nothing.
 - Plan turns: a `-p` run has no ExitPlanMode tool, so the system prompt asks for the whole plan
   as the final message. Approval (`PLAN_APPROVED`) clears `planMode` in the same request.
@@ -179,8 +183,7 @@ Page:
 - Modal `<dialog>`s carry `closedby="any"` (all but Page error). A non-modal one (the Git popup's
   review) must not: there it closes on any click outside. The Files info dialog closes its gray by hand
   (`grayDown`/`grayClick`), because the release that ends the long press lands on the gray.
-- No browser dialogs: `say(text)` and `ask(text, cancelFirst?)` in `src/say.ts` (queued; a repeat
-  of a waiting alert is dropped; `ask` is a promise). Uncaught errors get a "Page error" dialog
+- No browser dialogs: `say(text)` and `ask(text, cancelFirst?)` in `src/say.ts`. Uncaught errors get a "Page error" dialog
   from `src/main.ts`, each message once per page load.
 - Page-wide keys (Ctrl-B, Ctrl-S, Ctrl-G, the Ctrl-Alt keys) and every middle-button event are
   window-capture listeners, ahead of Monaco and xterm. File paste and drop are capture-phase too:
@@ -189,13 +192,8 @@ Page:
   every tab has its own editors. So editor keys are `addAction`s, the Files editor uses the
   `claude2` theme and stays out of the user's key rules by its `stockEditor` context key, and
   wheel zoom is `addWheelZoom` per editor (`src/wheelZoom.ts` for the panes that aren't Monaco).
-- A state that arrives before its Project is mounted is held for it (`src/api.ts`).
-- Snips stay read-only until the saved copy has been read. A tab mounts one `Snips` per kind
-  (global, project), never one swapped between the two, so a pending save can't land in the
-  other's text.
-- The Files editor's save carries the mtime it read and is refused if the file has moved on; it
-  then stops saving until Reload.
-- Git popup rows are keyed by list letter plus path: a partly staged file is in both lists.
+- A tab mounts one `Snips` per kind (global, project), never one swapped between the two, so a
+  pending save can't land in the other's text.
 - Display-rule exceptions, at the user's asking: ctrl-wheel size has no limits; Term header
   11.2px, tooltip 12px; Monaco's and the terminal's stock greys; a disabled button is its enabled
   look under a 50% white overlay.

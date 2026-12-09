@@ -80,6 +80,7 @@ async function openModels(): Promise<void> {
     return;
   }
   if (mine.limitsError) void say("Could not load the models' token limits: " + mine.limitsError);
+  if (mine.agyError) void say("Could not load Gemini's models from agy on " + props.tab.host + ": " + mine.agyError);
   modelRows.value = mine.rows;
 }
 
@@ -134,7 +135,11 @@ function render(): void {
   const pane = root.value!;
   const five = buildWindowGraph("five", "5h", 5 * 60 * 60 * 1000, [{ field: "five_pct", reset: "five_resets", name: "5h", color: "#000" }], rows);
   const seven = buildWindowGraph("seven", "7d", 7 * 24 * 60 * 60 * 1000, [{ field: "seven_pct", reset: "seven_resets", name: "7d", color: "#2457d6" }, { field: "fable_pct", reset: "fable_resets", name: modelLabel(), color: "#c62828" }], rows);
-  const graphs = [five, seven];
+  // The Google plan's two Gemini windows, read from agy with each reading (rows' g fields), under
+  // Claude's two: the grid is two wide. No Fable line, and no reading from a host where agy is signed out.
+  const g5 = buildWindowGraph("g5", "Gemini 5h", 5 * 60 * 60 * 1000, [{ field: "g5_pct", reset: "g5_resets", name: "5h", color: "#000" }], rows);
+  const g7 = buildWindowGraph("g7", "Gemini 7d", 7 * 24 * 60 * 60 * 1000, [{ field: "g7_pct", reset: "g7_resets", name: "7d", color: "#2457d6" }], rows);
+  const graphs = [five, seven, g5, g7];
   const visibleGraphs = expanded ? graphs.filter((graph) => graph.key === expanded) : graphs;
   pane.className = "settings" + (expanded ? " expanded" : "");
   graphsNode.className = "graphs" + (expanded ? " single" : "");
@@ -298,7 +303,7 @@ function buildWindowGraph(key: string, title: string, lengthMs: number, seriesDe
   function findPeriod(end: number): any {
     let existing = periods.find((period) => Math.abs(period.end - end) <= 600000);
     if (!existing) {
-      existing = { key, start: end - lengthMs, end, label: title === "5h" ? stamp(end) : dayStamp(end), series: seriesDefs.map((def) => ({ name: def.name, color: def.color, points: [] })) };
+      existing = { key, start: end - lengthMs, end, label: lengthMs < 24 * 60 * 60 * 1000 ? stamp(end) : dayStamp(end), series: seriesDefs.map((def) => ({ name: def.name, color: def.color, points: [] })) };
       periods.push(existing);
     }
     return existing;
@@ -310,7 +315,8 @@ function buildWindowGraph(key: string, title: string, lengthMs: number, seriesDe
       if (value === null || resetSeconds === null) return;
       const end = resetSeconds * 1000;
       if (row.at <= end || (value > 0 && row.at - end < 600000)) {
-        findPeriod(end).series[index].points.push({ t: Math.min(row.at, end), v: pro ? value * 5 : value });
+        // Pro is about Claude's plan: Gemini's graphs (keys g5, g7) stay as read.
+        findPeriod(end).series[index].points.push({ t: Math.min(row.at, end), v: pro && !key.startsWith("g") ? value * 5 : value });
       }
     });
   }
@@ -455,7 +461,7 @@ onBeforeUnmount(() => {
       <div class="cli-versions"><span v-for="host in (Object.keys(HOSTS) as HostName[])" :key="host" :class="{ warn: olderHosts.includes(host) || cliVersions[host] === '?' }">{{ host }}: {{ cliVersions[host] ?? '…' }}</span></div>
       <table>
         <thead><tr><th>Model</th><th>Descr</th><th>Effort</th><th>Tokens</th></tr></thead>
-        <tbody><tr v-for="row in modelRows" :key="row.model"><td>{{ shortModel(row.model) }}</td><td>{{ row.name }}</td><td>{{ row.effort }}</td><td>{{ row.tokens }}</td></tr></tbody>
+        <tbody><tr v-for="row in modelRows" :key="(row.agy ? 'agy ' : '') + row.model"><td>{{ row.agy ? row.model : shortModel(row.model) }}</td><td>{{ row.name }}</td><td>{{ row.effort }}</td><td>{{ row.tokens }}</td></tr></tbody>
       </table>
       <div>{{ modelsNote }}</div>
     </div>

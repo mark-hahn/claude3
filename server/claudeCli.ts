@@ -1068,6 +1068,10 @@ export function copySessionTranscript(workspacePath: string, fromId: string, toI
   }
 }
 
+// Closes the recap that goes ahead of a prompt when the session's other CLI (Claude Code or agy) ran
+// turns this one never saw: agy.ts's handoff.
+export const HANDOFF_END = "\n\n[End of the turns you did not see. The user's prompt follows.]\n\n";
+
 // Forking a conversation only means anything to Claude if the CLI forgets the dropped runs too:
 // the next prompt resumes from this file, so it is cut at the prompt that starts the first dropped
 // run. keepPrompts is how many prompts stay; droppedPrompt is the text of the first one to go, used
@@ -1099,9 +1103,11 @@ export function truncateSessionTranscript(workspacePath: string, sessionId: stri
   });
   // The prompt at the keep boundary, unless the transcript disagrees with the pane's count — then
   // the first later prompt whose text matches the run being dropped.
+  // A prompt sent after Gemini turns went with their recap ahead of it, closed by HANDOFF_END.
+  const isDropped = (text: string | undefined): boolean => text === droppedPrompt || !!text?.endsWith(HANDOFF_END + droppedPrompt);
   let cut = prompts.length > keepPrompts ? prompts[keepPrompts] : undefined;
-  if (droppedPrompt && cut?.text !== droppedPrompt) {
-    cut = prompts.find((prompt) => prompt.text === droppedPrompt);
+  if (droppedPrompt && !isDropped(cut?.text)) {
+    cut = prompts.find((prompt) => isDropped(prompt.text));
   }
   if (!cut) {
     return false;
@@ -1172,17 +1178,17 @@ function phaseForBlock(blockType: string): ClaudePhase {
 // Every block's response opens and closes with these, stored with it like any tool line.
 // Tool-line times and the Started date both come from here, in LA time, so they can't disagree.
 // h23 keeps midnight as 00, not en-US's 24.
-function laParts(now: Date): Record<string, string> {
+export function laParts(now: Date): Record<string, string> {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hourCycle: "h23", weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(now);
   return Object.fromEntries(parts.map((x) => [x.type, x.value]));
 }
 
 // Started carries the LA date, e.g. "**Started:** Mon 2026/10/19". Pass the same Date given to appendToolLine.
-function startedLine(now: Date): string {
+export function startedLine(now: Date): string {
   const p = laParts(now);
   return `**Started:** ${p.weekday} ${p.year}/${p.month}/${p.day}`;
 }
-const FINISHED_LINE = "**Finished:** =======";
+export const FINISHED_LINE = "**Finished:** =======";
 const COMPACTING_LINE = "**Compacting:** =======";
 
 // One tool call on one line: the tool name plus whichever input field best names what it was pointed at.
@@ -1217,7 +1223,7 @@ interface LateDetail {
 }
 
 // Detail lines carry both marks; a blank one is the two marks alone.
-function detailLines(detail: string): string {
+export function detailLines(detail: string): string {
   return `${detail.replace(/^/gm, TOOL_LINE_MARK + TOOL_DETAIL_MARK)}\n`;
 }
 
@@ -1226,7 +1232,7 @@ function detailLines(detail: string): string {
 // there is one in the second half of what is kept.
 const DETAIL_CAP = 4000;
 
-function cappedText(text: string, indent = ""): string {
+export function cappedText(text: string, indent = ""): string {
   if (text.length <= DETAIL_CAP) {
     return text;
   }
@@ -1326,7 +1332,7 @@ function longToolUseLine(block: Record<string, unknown>): string {
 // ponytail: parses only the documented "skipped: X[, add when Y]" form; widen if real output drifts.
 const ponySkipPattern = /(?:^[-•*]?|→)\s*skipped:\s*(.+?)(?:[,;]\s*add when\s+(.+?))?\s*\.?\s*$/i;
 
-function ponySkipsIn(text: string): PonySkip[] {
+export function ponySkipsIn(text: string): PonySkip[] {
   const skips: PonySkip[] = [];
   for (const line of text.split("\n")) {
     if (line.startsWith(TOOL_LINE_MARK)) {
@@ -1352,7 +1358,7 @@ function usageTotals(usage: Record<string, unknown>): { prompt: number; output: 
 }
 
 // Fences inside tool lines (a command or prompt in a long form or a detail) are not the response's code.
-function countCodeLines(text: string): number {
+export function countCodeLines(text: string): number {
   const prose = text.split("\n").filter((line) => !line.startsWith(TOOL_LINE_MARK)).join("\n");
   const codeMatches = prose.match(/```[\s\S]*?```/g);
   if (!codeMatches) {

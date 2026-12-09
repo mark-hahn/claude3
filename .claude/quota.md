@@ -7,6 +7,11 @@ Read this before changing `server/quota.ts`, the quota part of `claude-stats/ser
   backends; the local fallback files are `~/.claude3/quota-*.json`. The lease spaces readings 4.5
   minutes apart (`quotaFreshMs`). Every backend asks `due` every 30s and reads when the lease
   allows, so the graphs stay within about 5 minutes with no pane open (srv covers the nights).
+- Gemini: each reading also asks this host's agy (`agy usage --json`, `agyUsage` handed to
+  `QuotaService`) for the Google plan's 5h and 7d Gemini windows, kept as the row's `g5_*` and
+  `g7_*` fields (null where agy is missing or signed out; such a row is no change, `rowChanged`).
+  They stay out of `state.windows`, which feeds the footers' spend warning. claude-stats keeps
+  rows whole and needn't know the fields. Settings draws them as two more graphs.
 - Other readers share the lease: finance's judge (`server/src/quota-gate.js` on srv) posts only
   its state. claude-stats makes a graph row from any posted state (`addReadingRow`), so every
   reading lands on the graphs whoever took it.

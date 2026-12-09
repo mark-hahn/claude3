@@ -8,9 +8,12 @@ import * as fs from "fs/promises";
 import * as os from "os";
 import * as path from "path";
 import { STATS_URL } from "../shared/config.ts";
+import type { GeminiUse } from "./agy.ts";
 import { childEnv, noteCliStart } from "./claudeCli.ts";
 
-export interface QuotaReadingRow {
+// The g fields are the Google plan's Gemini windows (5h, 7d), from agy on the host that took the
+// reading: null where agy is missing or signed out. claude-stats keeps rows whole, so it needn't know them.
+export interface QuotaReadingRow extends GeminiUse {
   at: number;
   five_pct: number | null;
   five_resets: number | null;
@@ -35,6 +38,8 @@ export interface QuotaState {
   subscription: string | null;
   credits: { enabled: boolean; spentUsd: number | null; limitUsd: number | null } | null;
   windows: QuotaWindowState[];
+  // Kept out of windows: those feed the footers' spend warning and the pace check, which are Claude's.
+  gemini?: GeminiUse | null;
   error: string | null;
   pausedUntil: number | null;
 }
@@ -137,11 +142,15 @@ export class QuotaService {
   private readonly dir: string;
   private readonly cwd: string;
   private readonly log: (line: string) => void;
+  // Gemini's use, asked of this host's agy with each reading (agy.ts's agyUsage); none in the self-check.
+  private readonly gemini: (() => Promise<GeminiUse>) | undefined;
+  private lastGeminiFailure = "";
 
-  public constructor(dir: string, cwd: string, log: (line: string) => void) {
+  public constructor(dir: string, cwd: string, log: (line: string) => void, gemini?: () => Promise<GeminiUse>) {
     this.dir = dir;
     this.cwd = cwd;
     this.log = log;
+    this.gemini = gemini;
   }
 
   public async history(force: boolean): Promise<QuotaHistoryPayload> {
@@ -215,6 +224,7 @@ export class QuotaService {
         await this.probeQuotaRefresh();
       }
       const state = await this.fetchUsageAfterRefresh(why);
+      state.gemini = await this.geminiUse();
       this.state = state;
       this.armFinalReading();
       this.lastReadAt = state.at ?? Date.now();
@@ -268,6 +278,23 @@ export class QuotaService {
     if (!response.ok) throw new Error(`Models API returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
     const body = (await response.json()) as { data?: { id?: string; max_input_tokens?: number }[] };
     return Object.fromEntries((body.data ?? []).flatMap((model) => (model.id && model.max_input_tokens ? [[model.id, model.max_input_tokens]] : [])));
+  }
+
+  // ponytail: no reading before a Gemini window resets; its last regular one, at most 5 minutes old, stands.
+  private async geminiUse(): Promise<GeminiUse | null> {
+    try {
+      const use = await this.gemini?.();
+      this.lastGeminiFailure = "";
+      return use ?? null;
+    } catch (error) {
+      // Logged once per cause: a host where agy is not signed in fails every reading.
+      const reason = errorMessage(error);
+      if (reason !== this.lastGeminiFailure) {
+        this.lastGeminiFailure = reason;
+        this.log(`Gemini quota read failed: ${reason}`);
+      }
+      return null;
+    }
   }
 
   // Read from the file each time, so a sign-in shows at once; main.ts raises the page's Re-Auth on it.
@@ -628,13 +655,16 @@ function rowFromState(state: QuotaState): QuotaReadingRow {
     fable_resets: model?.resetsAt ?? null,
     spent_usd: state.credits?.spentUsd ?? null,
     limit_usd: state.credits?.limitUsd ?? null,
+    ...(state.gemini ?? { g5_pct: null, g5_resets: null, g7_pct: null, g7_resets: null }),
   };
 }
 
-const rowKeys = ["five_pct", "five_resets", "seven_pct", "seven_resets", "fable_pct", "fable_resets", "spent_usd", "limit_usd"] as const;
+const rowKeys = ["five_pct", "five_resets", "seven_pct", "seven_resets", "fable_pct", "fable_resets", "spent_usd", "limit_usd", "g5_pct", "g5_resets", "g7_pct", "g7_resets"] as const;
 
+// A Gemini field the new row lacks is a host without agy's reading, not a change: or the rows of a
+// host with it and one without would never fold.
 function rowChanged(left: QuotaReadingRow, right: QuotaReadingRow): boolean {
-  return rowKeys.some((key) => left[key] !== right[key]);
+  return rowKeys.some((key) => left[key] !== right[key] && !(key.startsWith("g") && right[key] === null));
 }
 
 function normalizeRow(value: unknown): QuotaReadingRow | null {

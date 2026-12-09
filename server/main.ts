@@ -31,7 +31,7 @@
 //        gitHead { path, rev?, same? } -> { text, same? } (a file's text in the last commit, or in rev, a commit hash maybe with ^; path from the repo's top: "" when not in it, null when not text or too big; same, when asked: the file on disk is as rev has it)
 //        gitCommit { hash } -> { files: [{ x, y, path, from?, full }] } (the files that commit changed, against its first parent, as status entries)
 //        delete { sessionIds } -> {} (permanently remove those of them that are in the trash)
-//        model { sessionId, model } -> {} (sonnet, opus, medium or fable, as TURN_MODELS: the session's model choice, the footer's model button)
+//        model { sessionId, model } -> {} (sonnet, opus, medium, fable or neon, as TURN_MODELS: the session's model choice, the footer's model button; neon turns run on agy, server/agy.ts)
 //        planMode { sessionId, on } -> {} (the footer's plan button: while on, every prompt is a read-only plan turn; `prompt` with approve: true is
 //                                          Enter on an empty prompt with a plan waiting: it turns plan mode off and sends PLAN_APPROVED as an ordinary turn)
 //        commit { message } -> {} (add everything, commit, push) | push {} -> {} (git push, for a commit whose push failed) | gitWeb {} -> { url } (origin's https page) | gitGraph -> { lines: [{ text, hash, message }] } (git log --graph)
@@ -45,7 +45,7 @@
 //        quota { force } -> { readAt, rows, state, apiCosts } (the Quotas pane; force is its Update)
 //        quotaSync { readAt, error } -> { payload } (null when the pane already shows the newest)
 //        speechmatics { month, rescan } -> { payload } (the tv project's Speechmatics spend)
-//        models {} -> { payload: ModelList } (the CLI's model list asked fresh)
+//        models {} -> { payload: ModelList + contextTokens, limitsError, agy: { rows, error } } (the CLI's model list asked fresh, and agy's)
 //        login -> { url } (starts this host's `claude auth login`) | loginCode { code } -> {} | loginCancel -> {}
 //        loginResult -> { done, account, error } (the page polls this; error is "" on success)
 //        fakeAuthNeeded -> {} (a test: raises this host's expired-login flag)
@@ -60,9 +60,10 @@ import * as os from "os";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import { FIRST_TABS, HOSTS, ORIGINS, STATS_URL, type HostName, type Tab } from "../shared/config.ts";
-import { ANSWER_MARK, AUTH_FAILED, awaitingPlan, CLI_MISSING, DEFAULT_CONTEXT_WINDOW, fileNote, imageNote, modelChoice, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type RunningStatus, type ServerEvent, type StreamEvent } from "../shared/types.ts";
+import { ANSWER_MARK, AUTH_FAILED, awaitingPlan, CLI_MISSING, DEFAULT_CONTEXT_WINDOW, fileNote, imageNote, isGemini, modelChoice, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type RunningStatus, type ServerEvent, type StreamEvent } from "../shared/types.ts";
+import { agyModels, AgyRunner, AgyUnavailable, agyUsage, handoff } from "./agy.ts";
 import { captureScreen, PNG_DATA_URI } from "./capture.ts";
-import { childEnv, ClaudeCliRunner, copySessionTranscript, pruneCliDebug, setCliLog, swapSessionTranscripts, truncateSessionTranscript, type RunLimits } from "./claudeCli.ts";
+import { childEnv, ClaudeCliRunner, copySessionTranscript, pruneCliDebug, setCliLog, swapSessionTranscripts, transcriptPath, truncateSessionTranscript, type RunLimits } from "./claudeCli.ts";
 import { contextTable } from "./contextStats.ts";
 import { fileActions, upload } from "./files.ts";
 import { commitFiles, GRAPH_ARGS, headText, layoutGraph, MESSAGE_ARGS, parseMessages, rewordHead, webUrl } from "./gitGraph.ts";
@@ -104,6 +105,10 @@ function log(line: string): void {
 
 const runner = new ClaudeCliRunner(log);
 setCliLog(log);
+// Gemini turns (the footer's N) run on agy. A session has one turn going at most, on either runner.
+const agy = new AgyRunner(log);
+const turnStatus = (sessionId: string): RunningStatus | null => runner.status(sessionId) ?? agy.status(sessionId);
+const stopTurn = (sessionId: string): boolean => runner.stop(sessionId) || agy.stop(sessionId);
 
 interface Project {
   tab: Tab;
@@ -275,13 +280,13 @@ function send(project: Project, event: ServerEvent): void {
 }
 
 function sendSession(project: Project, session: ClaudeSession): void {
-  send(project, { type: "session", session, status: runner.status(session.id) });
+  send(project, { type: "session", session, status: turnStatus(session.id) });
 }
 
 function statuses(project: Project): Record<string, RunningStatus> {
   const out: Record<string, RunningStatus> = {};
   for (const session of project.sessions) {
-    const status = runner.status(session.id);
+    const status = turnStatus(session.id);
     if (status) {
       out[session.id] = status;
     }
@@ -315,7 +320,8 @@ const windows = (fs.existsSync(WINDOWS_FILE) ? JSON.parse(fs.readFileSync(WINDOW
 // The run in progress per session, so a new prompt can wait for a stopped one to settle.
 const runs = new Map<string, Promise<void>>();
 // One per backend; its token-refresh probe runs in DATA_DIR so no project gets its transcript.
-const quota = new QuotaService(DATA_DIR, DATA_DIR, log);
+// agyUsage: each reading also takes the Google plan's use of Gemini from this host's agy, for the Gemini graphs.
+const quota = new QuotaService(DATA_DIR, DATA_DIR, log, agyUsage);
 
 // The plan's use for every footer (QuotaUse), to every page. state: one the caller already holds;
 // otherwise a reading, which the stats server's lease keeps to one endpoint call per cycle for the fleet.
@@ -399,8 +405,8 @@ async function submitPrompt(project: Project, body: Record<string, unknown>): Pr
   // prompt sent during a run replaces it (the page asked first).
   const planning = session.planMode === true;
   const { model, effort, advisor } = modelChoice(session.model);
-  if (!runner.canFollowUp(id, model, effort, advisor, planning ? "plan" : LIMITS.permissionMode) && (runs.has(id) || runner.isRunning(id))) {
-    runner.stop(id);
+  if (!runner.canFollowUp(id, model, effort, advisor, planning ? "plan" : LIMITS.permissionMode) && (runs.has(id) || runner.isRunning(id) || agy.isRunning(id))) {
+    stopTurn(id);
     await runs.get(id);
   }
   const files = keepImages(id, images);
@@ -474,10 +480,16 @@ async function runTurn(project: Project, session: ClaudeSession, prompt: string,
   // A plan turn runs the CLI in its read-only plan mode, on the model button's model like any other turn.
   const planning = session.planMode === true;
   const { model, effort, advisor } = modelChoice(session.model);
+  // An N turn: agy runs it, not Claude Code. Each CLI keeps its own conversation of the session.
+  const gemini = isGemini(model);
   const wasFirstPrompt = session.turns.length === 0;
-  // Context is a level: a run inherits where the last one that recorded one left off.
-  const priorContext = session.turns.reduce((level, prior) => prior.contextUsed || (prior.cleared ? 0 : level), 0);
+  // Context is a level: a run inherits where the last one of its CLI that recorded one left off.
+  // The other CLI's turns leave it alone, but for a /clear, which empties both.
+  const priorContext = gemini && !session.agyId ? 0 : session.turns.reduce((level, prior) => (isGemini(prior.model) === gemini ? prior.contextUsed || (prior.cleared ? 0 : level) : prior.cleared ? 0 : level), 0);
   const priorCost = session.turns.reduce((total, prior) => prior.cliCostTotal ?? total, 0);
+  // What the CLI is sent: the prompt behind a recap of the turns the session's other CLI ran since
+  // this one's last (agy.ts's handoff). The turn keeps the prompt as it came.
+  const sent = handoff(session.turns, gemini, !gemini || !!session.agyId, prompt);
   const turn: ClaudeTurn = {
     id: randomUUID(), prompt, response: "", createdAt: Date.now(), completedAt: null, model, modelId: "", effort, advisor,
     tokensIn: 0, tokensOut: 0, contextWindow: windows[model] ?? DEFAULT_CONTEXT_WINDOW, contextUsed: priorContext, cleared: false,
@@ -508,10 +520,37 @@ async function runTurn(project: Project, session: ClaudeSession, prompt: string,
     timer ??= setTimeout(flush, 80);
   };
   try {
-    const result = await runner.runPrompt({
+    const onText = (text: string): void => {
+      streamed += text;
+      turn.response = streamed;
+      pending += text;
+      queue();
+    };
+    const onStatus = (status: RunningStatus): void => {
+      last.status = status;
+      last.ponySkips = status.ponySkips.length ? status.ponySkips : last.ponySkips;
+      queue();
+    };
+    const result = gemini ? await agy.runPrompt({
       sessionId: session.id,
       turnId: turn.id,
-      prompt,
+      prompt: sent,
+      agyId: session.agyId ?? "",
+      // Kept at once, not when the turn ends: a turn that dies still leaves its conversation to go on in.
+      onSession: (agyId) => {
+        session.agyId = agyId;
+      },
+      modelId: `${model}-${effort}`,
+      planning,
+      workspacePath,
+      maxTurns: LIMITS.maxTurns,
+      priorContextTokens: priorContext,
+      onText,
+      onStatus,
+    }) : await runner.runPrompt({
+      sessionId: session.id,
+      turnId: turn.id,
+      prompt: sent,
       model,
       effort,
       contextWindow: turn.contextWindow,
@@ -527,25 +566,26 @@ async function runTurn(project: Project, session: ClaudeSession, prompt: string,
       promptSuggestions: false,
       onSuggestion: () => undefined,
       debugDir: path.join(DATA_DIR, "debug"),
-      onText: (text) => {
-        streamed += text;
-        turn.response = streamed;
-        pending += text;
-        queue();
-      },
-      onStatus: (status) => {
-        last.status = status;
-        last.ponySkips = status.ponySkips.length ? status.ponySkips : last.ponySkips;
-        queue();
-      },
+      onText,
+      onStatus,
     });
     // A turn that got an answer proves the login works, however it was renewed (a terminal, claude2).
-    if (!result.stopped) {
+    if (!result.stopped && !gemini) {
       setAuthNeeded(false);
     }
     // After /clear this session goes on resuming its own id, so that transcript has to become the
     // cleared conversation. If the swap fails Claude keeps its context, and so does the gauge.
-    const cleared = result.clearedInto !== null && swapSessionTranscripts(workspacePath, session.id, result.clearedInto);
+    const cleared = result.clearedInto !== null && (gemini || swapSessionTranscripts(workspacePath, session.id, result.clearedInto));
+    // A /clear starts the session over whichever CLI ran it, so the other's conversation goes too:
+    // Gemini's by forgetting its id, Claude's by setting its transcript aside (the next turn starts one).
+    if (cleared) {
+      delete session.agyId;
+      if (gemini) {
+        const transcript = transcriptPath(workspacePath, session.id);
+        fs.rmSync(`${transcript}.bak`, { force: true });
+        if (fs.existsSync(transcript)) fs.renameSync(transcript, `${transcript}.bak`);
+      }
+    }
     if (result.modelWindow && result.modelWindow !== windows[model]) {
       windows[model] = result.modelWindow;
       const temp = `${WINDOWS_FILE}.tmp`;
@@ -573,12 +613,12 @@ async function runTurn(project: Project, session: ClaudeSession, prompt: string,
   } catch (error) {
     const text = errorText(error);
     // Nothing ran, so like an expired login the prompt goes back in the box, with a dialog saying why.
-    if (text.includes(CLI_MISSING)) {
+    if (text.includes(CLI_MISSING) || error instanceof AgyUnavailable) {
       session.turns = session.turns.filter((entry) => entry !== turn);
       send(project, { type: "returned", sessionId: session.id, prompt: typedPrompt(prompt), images: returnImages(images), files: returnFiles(files), notice: `${hostName} backend: ${text}` });
       return;
     }
-    if (AUTH_FAILED.test(text)) {
+    if (!gemini && AUTH_FAILED.test(text)) {
       setAuthNeeded(true);
       // claude2's rule: an auth-failed turn is noise, so the conversation reads as if it was never
       // sent and the prompt goes back in the box. A turn the API had started answering keeps its
@@ -631,7 +671,8 @@ async function nameSession(project: Project, session: ClaudeSession, prompt: str
 // The Ctx popup's table: the transcript's counts with the CLI's own split of the fixed parts.
 async function ctxTable(project: Project, session: ClaudeSession): Promise<unknown> {
   let usage: Record<string, unknown> | null = null;
-  const { model, advisor } = modelChoice(session.model);
+  // The table is Claude's side of the session; with the button on N it is measured as the default pick would run.
+  const { model, advisor } = modelChoice(session.model === "neon" ? undefined : session.model);
   try {
     usage = await runner.contextUsage({
       sessionId: session.id,
@@ -666,16 +707,30 @@ function addSession(project: Project): ClaudeSession {
 // claude2's fork, the mark on a bar: the whole conversation is kept as a copy beside this session,
 // and this one goes back to just after that run, here and in the CLI's transcript, so its next
 // prompt goes on as if the dropped runs never happened. On the last bar it is only the copy.
-function forkSession(project: Project, session: ClaudeSession, turnId: string): { warning: string } {
+async function forkSession(project: Project, session: ClaudeSession, turnId: string): Promise<{ warning: string }> {
   const index = session.turns.findIndex((turn) => turn.id === turnId);
   if (index < 0) {
     throw new Error("No such prompt.");
   }
-  if (runs.has(session.id) || runner.status(session.id)?.active) {
+  const busy = (): boolean => runs.has(session.id) || !!turnStatus(session.id)?.active;
+  if (busy()) {
     throw new Error("Claude is still responding in this session; stop it before forking.");
   }
   if (session.fromProject) {
     throw new Error(`This session came from the deleted project ${session.fromProject} and stays in the trash, so it can't be forked.`);
+  }
+  // Gemini's conversation is copied by agy itself (two sessions on one would each add to it), before
+  // anything here changes, as it takes a second or two.
+  const problems: string[] = [];
+  let forkedAgy = "";
+  if (session.agyId) {
+    forkedAgy = await agy.fork(session.agyId, project.tab.path).catch((error) => {
+      problems.push(`Gemini's conversation wasn't copied (${errorText(error)}), so in the copy Gemini starts from a recap of the prompts and answers.`);
+      return "";
+    });
+    if (busy()) {
+      throw new Error("A prompt went to this session while it was being forked; fork it again when that is done.");
+    }
   }
   const base = session.name.replace(/ \(\d+\)$/, "");
   let version = 2;
@@ -687,6 +742,8 @@ function forkSession(project: Project, session: ClaudeSession, turnId: string): 
   // The trash can show a session, and a fork of one is a live session of its own.
   const id = randomUUID();
   const copy = { ...JSON.parse(JSON.stringify(session).split(session.id).join(id)), name: `${base} (${version})`, trashed: false, updatedAt: Date.now() } as ClaudeSession;
+  if (forkedAgy) copy.agyId = forkedAgy;
+  else delete copy.agyId;
   for (const kept of ["images", "files"]) {
     const folder = path.join(DATA_DIR, kept, session.id);
     if (fs.existsSync(folder)) {
@@ -696,16 +753,24 @@ function forkSession(project: Project, session: ClaudeSession, turnId: string): 
   project.sessions.unshift(copy);
   sendSession(project, copy);
   // The copy's transcript has to be taken while the source's still holds every run.
-  const problems: string[] = [];
-  if (!copySessionTranscript(project.tab.path, session.id, id)) {
+  // Claude's transcript holds only the turns Claude ran, so those are what is copied, counted and cut.
+  const claudes = (turns: ClaudeTurn[]): ClaudeTurn[] => turns.filter((turn) => !isGemini(turn.model));
+  if (claudes(session.turns).length && !copySessionTranscript(project.tab.path, session.id, id)) {
     problems.push(`No Claude transcript was copied for "${copy.name}", so it starts without Claude's context.`);
   }
-  const dropped = session.turns[index + 1];
-  if (dropped) {
+  const dropped = session.turns.slice(index + 1);
+  if (dropped.length) {
     session.turns = session.turns.slice(0, index + 1);
     session.updatedAt = Date.now();
-    if (!truncateSessionTranscript(project.tab.path, session.id, index + 1, dropped.prompt)) {
+    const droppedClaude = claudes(dropped)[0];
+    if (droppedClaude && !truncateSessionTranscript(project.tab.path, session.id, claudes(session.turns).length, droppedClaude.prompt)) {
       problems.push(`Claude's transcript of "${session.name}" wasn't cut, so the dropped runs may still be in Claude's context.`);
+    }
+    // agy can't cut a conversation, so one that holds a dropped run is let go: the session's next N
+    // turn starts a new one from a recap of what is kept (handoff).
+    if (session.agyId && dropped.some((turn) => isGemini(turn.model))) {
+      delete session.agyId;
+      problems.push(`Gemini's conversation can't be cut, so in "${session.name}" Gemini's next turn starts a new one from the prompts and answers kept.`);
     }
     sendSession(project, session);
   }
@@ -762,10 +827,13 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
     // One after the other: the list's CLI refreshes an expired login, so the limits need no probe of their
     // own. The Windows CLI signed out (2026-11-19) as the two started together, though the CLI locks its
     // refresh across processes, so that may not have been the cause.
+    // agy's list goes under Claude's in the pane, each model with the window its last run reported. A
+    // failure (agy missing or signed out here) is the pane's to say and leaves Claude's list alone.
+    const agyList = agyModels().then((rows) => ({ rows: rows.map((row) => ({ ...row, tokens: windows[row.model] ?? 0 })), error: "" }), (error: unknown) => ({ rows: [], error: errorText(error) }));
     const list = await runner.listModels([...projects.values()][0]?.tab.path ?? os.homedir());
     const contextTokens = await quota.modelLimits().catch((error) => { limitsError = errorText(error); return {} as Record<string, number>; });
     setModels(list);
-    return { payload: { ...modelPick(), contextTokens, limitsError } };
+    return { payload: { ...modelPick(), contextTokens, limitsError, agy: await agyList } };
   }
   if (name === "cliVersion") {
     return await new Promise<{ version: string }>((resolve) => {
@@ -965,7 +1033,7 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
   }
   if (name === "clean") {
     for (const entry of project.sessions.filter((session) => !session.trashed)) {
-      runner.stop(entry.id);
+      stopTurn(entry.id);
       entry.trashed = true;
       sendSession(project, entry);
     }
@@ -976,7 +1044,7 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
     // claude2's delete for good. Trashed, idle sessions only, so a stale list from the page can't reach a live
     // or running one.
     const asked = Array.isArray(body.sessionIds) ? body.sessionIds.map(String) : [];
-    const ids = project.sessions.filter((session) => session.trashed && asked.includes(session.id) && !runs.has(session.id) && !runner.status(session.id)?.active).map((session) => session.id);
+    const ids = project.sessions.filter((session) => session.trashed && asked.includes(session.id) && !runs.has(session.id) && !turnStatus(session.id)?.active).map((session) => session.id);
     removeSessions(project, ids);
     await removeSessionFiles(ids);
     return {};
@@ -987,11 +1055,11 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
   }
   switch (name) {
     case "stop":
-      return { stopped: runner.stop(session.id) };
+      return { stopped: stopTurn(session.id) };
     case "ctx":
       return await ctxTable(project, session);
     case "fork":
-      return forkSession(project, session, String(body.turnId ?? ""));
+      return await forkSession(project, session, String(body.turnId ?? ""));
     case "image": {
       const file = session.turns.find((turn) => turn.id === body.turnId)?.images?.[Number(body.index)];
       if (!file) {
@@ -1482,6 +1550,7 @@ server.listen(host.port, host.bind, () => {
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     runner.dispose();
+    agy.dispose();
     for (const project of projects.values()) {
       const open = project.sessions.flatMap((session) => session.turns).filter((turn) => !turn.finished);
       for (const turn of open) {

@@ -251,7 +251,8 @@ Typed text and Ctrl+Enter: another plan turn, to change the plan.
 Click while a plan waits: the planning is over and the next prompt is an ordinary one.
 
 @model button
-Click: the next model, S, O, M, F and round again. S: Sonnet xhigh with Fable as advisor. O: Opus xhigh with Fable as advisor. M: Fable medium, no advisor. F: Fable xhigh, no advisor. A new session starts on O. The hover says which.
+Click: the next model, S, O, M, F, N and round again. S: Sonnet xhigh with Fable as advisor. O: Opus xhigh with Fable as advisor. M: Fable medium, no advisor. F: Fable xhigh, no advisor. N: Google's Gemini 4 Neon xhigh, no advisor, run by Antigravity's agy instead of Claude Code (agy must be installed and signed in on the tab's host). A new session starts on O. The hover says which.
+A session can change between N and the others at any prompt. Claude Code and agy each keep their own memory of the session, so the one taking over is first given the prompts and final answers of the turns it missed, not their tool calls or file reads. /clear clears both.
 
 @context stat
 Context used / where the CLI compacts it, in thousands of tokens. Red past it.
@@ -503,10 +504,10 @@ Saved half a second after typing. Same list and editing keys as the prompt box.
 Ctrl-wheel: text size.
 
 @Settings Quotas
-Click: show the quota graphs.
+Click: show the quota graphs: Claude's 5h and 7d, and under them the Google plan's two for Gemini (from agy, on the hosts where it is signed in).
 
 @Settings Models
-Click: show the models the CLI lists now (asked each time): name, description, max effort and context window in tokens (from the Models API). The whole table is for reference: what a turn runs on is fixed by the footer's PB boxes. A line above the table shows the CLI version on each host, in red (host name and version) for any host older than another, or showing ? because it didn't answer.
+Click: show the models the CLI lists now (asked each time): name, description, max effort and context window in tokens (from the Models API). Under Claude's lines, the models this host's agy lists (Gemini's, and what else Antigravity offers), each with its highest effort and, once a turn has run on it, its window. The whole table is for reference: what a turn runs on is fixed by the footer's model button. A line above the table shows the CLI version on each host, in red (host name and version) for any host older than another, or showing ? because it didn't answer.
 Light red: something in it changed on any host since you last opened it (the models or a CLI version; checked once an hour). Clicking it asks all three hosts and clears the colour.
 
 @Settings Update
