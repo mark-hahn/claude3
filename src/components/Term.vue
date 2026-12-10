@@ -285,9 +285,9 @@ onBeforeUnmount(() => {
 /* One row while the folder fits left of the buttons, search box and time; else it goes below them, on a row
    of its own. wrap-reverse: the folder comes first, so the buttons' line, the second, is the upper one.
    In a column too narrow even for them, they wrap onto a second row of theirs, still above the folder's. */
-.term-head { display: flex; flex-wrap: wrap-reverse; align-items: center; gap: 6px 8px; padding: 0 10px 6px 0; border-bottom: 1px solid var(--border); color: #000; font-size: 14px; }
-/* All but the folder is 20% smaller than the page's 14px controls (at the user's asking). */
-.term-head button, .term-head .tabs-input, .term-idle { font-size: 11.2px; }
+.term-head { display: flex; flex-wrap: wrap-reverse; align-items: center; gap: 6px 8px; padding: 0 10px 6px 0; border-bottom: 1px solid var(--border); color: #000; font-size: 16.8px; }
+/* All but the folder is 20% smaller than the folder (at the user's asking). */
+.term-head button, .term-head .tabs-input, .term-idle { font-size: 13.44px; }
 .term-head button { min-height: 0; padding: 2px 8px; border-radius: 6px; }
 /* The search box is 1.25 times the Path button, whose width is set for that. */
 .term-head { --path-width: 45px; }
