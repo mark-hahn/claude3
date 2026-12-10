@@ -20,12 +20,6 @@ const zoom = 1;
 
 type Reply = { ok: boolean; payload?: any; error?: string };
 const backs: Record<string, number> = { five: 0, seven: 0 };
-// Pro: the graphs as a Pro plan would read, its limits a fifth of this plan's, so every percent is 5x.
-let pro = false;
-function togglePro(event: Event): void {
-  pro = (event.target as HTMLInputElement).checked;
-  render();
-}
 // Months back from the current one that the credits bar and TokenEconomizer monthly stats show.
 const creditMonth = ref(0);
 // The tv project's Speechmatics spend by month: { usd, hrs, at, error }, undefined while an ask is out.
@@ -414,8 +408,6 @@ function renderAge(): void {
     age.textContent = payload.readAt ? elapsed(payload.readAt) : "";
     age.style.background = payload.state && payload.state.pausedUntil > Date.now() ? "#ffd0d0" : "";
   }
-  const asrAge = byId("q-asr-age");
-  if (asrAge) asrAge.textContent = elapsed(Number(asrAge.dataset.at));
 }
 
 function elapsed(at: number): string {
@@ -450,8 +442,7 @@ function renderCredits(): void {
     }
   }
   const claudeValue = spent === null ? (loading && creditMonth.value === 0 ? "..." : "—") : escapeHtml(money(spent));
-  const claudeAge = creditMonth.value === 0 && payload.readAt ? '/<span id="q-age"></span>' : "";
-  const claude = '<span class="q-cost">Claude: ' + claudeValue + claudeAge + "</span>";
+  const claude = '<span class="q-cost">Claude: ' + claudeValue + "</span>";
   const liveGemini = creditMonth.value === 0 && payload.state?.at && payload.state?.gemini
     ? { at: payload.state.at, g_credits: payload.state.gemini.g_credits }
     : null;
@@ -462,7 +453,7 @@ function renderCredits(): void {
     : "Gemini AI credit overages: " + gem.credits + " cr spent (~" + money(gem.usd) + " at $0.01/cr)"
       + (creditMonth.value === 0 && gem.remaining !== null ? ", " + gem.remaining + " cr left" : "");
   const gemini = '<span class="q-cost" title="' + escapeHtml(gemTitle) + '">Gemini: ' + gemValue + "</span>";
-  // Speechmatics months are Los Angeles time. ERR marks a failed latest read; the age is since the last good one.
+  // Speechmatics months are Los Angeles time. ERR marks a failed latest read.
   if (!(key in speechmatics)) loadSpeechmatics(key);
   const asr = speechmatics[key];
   let speech = '<span class="q-cost">ASR: ...</span>';
@@ -470,9 +461,8 @@ function renderCredits(): void {
     const parts = ["ASR:"];
     if (asr.error) parts.push("ERR");
     if (typeof asr.usd === "number") parts.push(escapeHtml(money(asr.usd)));
-    const age = typeof asr.at === "number" ? '/<span id="q-asr-age" data-at="' + asr.at + '">' + elapsed(asr.at) + "</span>" : "";
     const hours = typeof asr.hrs === "number" ? escapeHtml(asr.hrs.toFixed(1)) + " audio hours" : "never read";
-    speech = '<span class="q-cost" title="tv ASR on Speechmatics: ' + hours + '">' + parts.join(" ") + age + "</span>";
+    speech = '<span class="q-cost" title="tv ASR on Speechmatics: ' + hours + '">' + parts.join(" ") + "</span>";
   }
   node.innerHTML = nav + claude + gemini + speech;
   renderAge();
@@ -582,8 +572,7 @@ function buildWindowGraph(key: string, title: string, lengthMs: number, seriesDe
       if (value === null || resetSeconds === null) return;
       const end = resetSeconds * 1000;
       if (row.at <= end || (value > 0 && row.at - end < 600000)) {
-        // Pro is about Claude's plan: Gemini's graphs (keys g5, g7) stay as read.
-        findPeriod(end).series[index].points.push({ t: Math.min(row.at, end), v: pro && !key.startsWith("g") ? value * 5 : value });
+        findPeriod(end).series[index].points.push({ t: Math.min(row.at, end), v: value });
       }
     });
   }
@@ -719,10 +708,11 @@ onBeforeUnmount(() => {
 <template>
   <div id="q-pane" ref="root" class="settings">
     <div class="title">
-      <div class="title-row">
+      <div class="title-row top">
         <!-- Tabs act as radio buttons. -->
         <div class="tab-row"><button class="tab" :class="{ selected: view === 'quota' }" data-help="Settings Quotas" @click="view = 'quota'">Quotas</button><button class="tab" :class="{ selected: view === 'models', due: modelsChanged }" data-help="Settings Models" @click="openModels">Models</button></div>
-        <div class="actions"><button id="q-update" v-show="view === 'quota'" data-help="Settings Update" @click="load(true)">Update</button><button data-help="Settings Close" @click="emit('close')">Close</button><label v-show="view === 'quota'" data-help="Settings Pro"><input type="checkbox" @change="togglePro" /> Pro</label></div>
+        <div v-show="view === 'quota'" class="actions"><button id="q-update" data-help="Settings Update" @click="load(true)">Update</button><span id="q-age"></span></div>
+        <button class="close" data-help="Settings Close" @click="emit('close')">Close</button>
       </div>
       <div v-show="view === 'quota'" class="title-row"><div id="q-credits" class="credits" data-help="Settings credits" @click="creditsClick"></div></div>
     </div>
@@ -875,17 +865,19 @@ onBeforeUnmount(() => {
 .settings { --blue: #2457d6; --red: #c62828; min-height: 0; display: flex; flex-direction: column; gap: 16px; padding: 4px 32px 28px; background: var(--page); font-size: 14px; line-height: 1.4; overflow: hidden; }
 /* Buttons are 20% smaller than claude2's (padding and height; the text stays within 14-18px). */
 .settings button { padding: 3px 6.4px; min-height: 27px; }
-/* The tabs and actions on the first line, the month's costs and the reading's age on the second. */
+/* The tabs, Update with the reading's age, and Close at the right on the first line; the month's costs on the second. */
 .settings .title { display: flex; flex-direction: column; align-items: flex-start; gap: 15px; flex: none; padding-top: 6px; }
 .settings .title-row { display: flex; align-items: center; gap: 15px 30px; }
+.settings .title-row.top { align-self: stretch; }
+.settings .title .close { margin: 0 20px 0 auto; }
 .settings .tab-row { display: flex; gap: 6px; flex: none; }
 .settings .tab-row .tab.selected { background: #e2e2e2; }
 /* Light red (the Tabs button's): the Models list or a CLI version changed since the pane last showed it. */
 .settings .tab-row .tab.due { background: #fbd9d9; border-color: #e4a7a7; }
 .settings .tab-row .tab.due:hover:not(:disabled) { background: linear-gradient(var(--wash), var(--wash)), #fbd9d9; }
 .settings .actions { display: flex; align-items: center; gap: 12px; font-size: 14px; }
-.settings .actions label { position: relative; top: 2px; }
-.settings .actions label input { position: relative; top: 2px; }.settings #q-age { font-size: 14px; font-variant-numeric: tabular-nums; }
+/* align-self: the 900px rule below tops-aligns .actions, which left the age above Update's center. */
+.settings #q-age { align-self: center; font-size: 14px; font-variant-numeric: tabular-nums; }
 .settings .credits { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .settings .credits .q-nav { display: inline-flex; align-items: center; gap: 8px; }
 .settings .credits button { min-height: 21px; padding: 0 4px; }
@@ -958,5 +950,5 @@ onBeforeUnmount(() => {
 /* claude2's webview-width breakpoints, measured on this column. */
 .settings { container-type: inline-size; }
 @container (max-width: 900px) { .settings .title-row, .settings .actions { align-items: flex-start; flex-wrap: wrap; } }
-@container (max-width: 640px) { .settings .graphs { grid-template-columns: 1fr; } }
+@container (max-width: 512px) { .settings .graphs { grid-template-columns: 1fr; } }
 </style>
