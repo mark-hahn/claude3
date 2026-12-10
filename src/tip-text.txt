@@ -256,7 +256,7 @@ Click: the next model, S, O, M, F, N and round again. S: Sonnet xhigh with Fable
 A session can change between N and the others at any prompt. Claude Code and agy each keep their own memory of the session, so the one taking over is first given the prompts and final answers of the turns it missed, not their tool calls or file reads. /clear clears both.
 
 @context stat
-Context used / where the CLI compacts it, in thousands of tokens. Red past it.
+Context used, in thousands of tokens. Red past where the CLI compacts it.
 Click: compact now (sends /compact), when nothing is running.
 
 @run output

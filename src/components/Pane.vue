@@ -1713,7 +1713,7 @@ onBeforeUnmount(() => {
         <div class="stats">
           <div class="status" title="Agentic turns in the last prompt">{{ stats.turns }}</div>
           <div class="status context" :class="{ over: contextUsed > compactAt }" data-help="context stat" @click="compactNow">
-            {{ Math.round((contextUsed || 0) / 1000) }}/{{ inK(compactAt) }}
+            {{ inK(contextUsed) }}
           </div>
           <div v-if="stats.graftSaved > 0.25" class="status" title="What graft has saved this session">${{ stats.graftSaved.toFixed(2) }}</div>
           <div v-if="stats.spend" class="status spend" title="A plan window (Claude's 5h, 7d or Fable, or Neon's 5h or 7d) is at 95%: past 100% extra usage costs real dollars, and this shows the month's Claude extra-usage spend">{{ stats.spend }}</div>
