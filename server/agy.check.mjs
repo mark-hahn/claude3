@@ -11,6 +11,7 @@ fs.mkdirSync(path.join(home, ".local", "bin"), { recursive: true });
 const fake = path.join(home, ".local", "bin", "agy");
 // Its closing message says what it was asked, so the checks below can read it back.
 fs.writeFileSync(fake, `#!/usr/bin/env node
+if (process.env.AGY_CLI_DISABLE_AUTO_UPDATE !== "true") process.exit(99);
 const out = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
 const update = (body) => out({ method: "session/update", params: { update: body } });
 const said = (text) => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
@@ -47,7 +48,8 @@ require("readline").createInterface({ input: process.stdin }).on("line", (line) 
 `);
 fs.chmodSync(fake, 0o755);
 process.env.HOME = home;
-const { AgyRunner, AgyUnavailable, handoff, parseAgyCredits, parseAgyModels, parseAgyUsage } = await import("./agy.ts");
+const { agyEnv, AgyRunner, AgyUnavailable, handoff, parseAgyCredits, parseAgyModels, parseAgyUsage } = await import("./agy.ts");
+assert.equal(agyEnv().AGY_CLI_DISABLE_AUTO_UPDATE, "true", "agyEnv disables agy's detached background updater");
 const { HANDOFF_END } = await import("./claudeCli.ts");
 const { ANSWER_MARK, TOOL_LINE_MARK } = await import("../shared/types.ts");
 

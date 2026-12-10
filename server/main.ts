@@ -62,7 +62,7 @@ import * as path from "path";
 import { fileURLToPath } from "url";
 import { FIRST_TABS, HOSTS, ORIGINS, STATS_URL, type HostName, type Tab } from "../shared/config.ts";
 import { ANSWER_MARK, AUTH_FAILED, awaitingPlan, CLI_MISSING, defaultContextWindow, fileNote, imageNote, isGemini, modelChoice, NEW_SESSION_MODEL, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type RunningStatus, type ServerEvent, type StreamEvent } from "../shared/types.ts";
-import { agyModels, AgyRunner, AgyUnavailable, agyUsage, handoff } from "./agy.ts";
+import { agyEnv, agyModels, AgyRunner, AgyUnavailable, agyUsage, handoff } from "./agy.ts";
 import { captureScreen, PNG_DATA_URI } from "./capture.ts";
 import { childEnv, ClaudeCliRunner, copySessionTranscript, pruneCliDebug, setCliLog, swapSessionTranscripts, transcriptPath, truncateSessionTranscript, type RunLimits } from "./claudeCli.ts";
 import { contextTable } from "./contextStats.ts";
@@ -1528,12 +1528,20 @@ const server = createServer((req, res) => {
 // Claude Code updates itself only from an interactive session, never from the -p runs a backend
 // starts, so the backend runs its updater, at start and every 6 hours. The native install downloads
 // beside the running version and then switches to it, so this is safe while turns run.
+// agy's own 15-minute auto-updater is disabled in agyEnv() (on Windows it flashes a Terminal window),
+// so the backend runs `agy update` on the same schedule; that runs in-process with windowsHide: true.
 function updateCli(): void {
   execFile("claude", ["update"], { env: childEnv(), timeout: 10 * 60 * 1000 }, (error, stdout, stderr) => {
     const text = `${stdout}${stderr}`.trim();
-    if (!error) return log(`claude update: ${text.split("\n").at(-1)}`);
+    if (!error) return log(`claude update: ${text.split(/\r?\n/).at(-1)}`);
     log(`claude update failed: ${text || error.message}`);
     broadcast({ type: "cliUpdateFailed", text: `${hostName} backend: Claude Code's update failed. ${text || error.message}` });
+  }).stdin?.end();
+  execFile("agy", ["update"], { env: agyEnv(), timeout: 10 * 60 * 1000, windowsHide: true }, (error, stdout, stderr) => {
+    const text = `${stdout}${stderr}`.trim();
+    if (!error) return log(`agy update: ${text.split(/\r?\n/).at(-1)}`);
+    log(`agy update failed: ${text || error.message}`);
+    broadcast({ type: "cliUpdateFailed", text: `${hostName} backend: Antigravity's (agy) update failed. ${text || error.message}` });
   }).stdin?.end();
 }
 
