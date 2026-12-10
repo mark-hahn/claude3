@@ -1068,9 +1068,9 @@ function fitPrompt(): void {
 // ponytail: flags of deleted sessions stay in localStorage; a few bytes each.
 const bigPrompt = ref(false);
 // Ctrl-wheel sizes the big box, remembered under BIG_FONT_KEY, and the markdown view over it draws at
-// the editor's size (promptSize). The small box stays at PROMPT_FONT, 21px at the user's asking.
+// the editor's size (promptSize). The small box stays at PROMPT_FONT.
 const BIG_FONT_KEY = "claude3.bigPromptFontSize";
-const PROMPT_FONT = 21;
+const PROMPT_FONT = 16.8;
 const promptSize = ref(PROMPT_FONT);
 const applyBigFont = (): void => promptBox?.updateOptions({ fontSize: bigPrompt.value ? Number(localStorage.getItem(BIG_FONT_KEY)) || PROMPT_FONT : PROMPT_FONT });
 watch(bigPrompt, applyBigFont);
@@ -1729,12 +1729,11 @@ onBeforeUnmount(() => {
 <style>
 /* Ported from claude2's conversation pane. Not scoped: the history is built by script, and its
    elements carry no scope attribute. Font sizes stay in 14-18px and text is solid black (CLAUDE.md),
-   except, at the user's asking, the history's ctrl-wheel size (--pane-font-size, 1em below it) and
-   the prompt box and footer, which are 21px. */
+   except the history's ctrl-wheel size (--pane-font-size, 1em below it), at the user's asking. */
 .pane { height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--page); }
 .pane > .history { grid-area: 1 / 1; }
 .pane .dock { display: flex; align-items: stretch; gap: 10px; border-top: 1px solid var(--border); background: var(--page); padding: 8px 12px; }
-.pane .dock-controls { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 4px; flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: 21px; }
+.pane .dock-controls { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 4px; flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: 16.8px; }
 .pane .dock-controls button { min-height: 0; padding: 3px 8px; }
 /* contain: no long code line in a box sets the pane's minimum width; only the dock does (Project's grid). */
 .pane .history { overflow-y: auto; overflow-x: hidden; min-height: 0; padding: 10px 12px 4px; outline: none; contain: inline-size; font-size: var(--pane-font-size, 14px); }
@@ -1788,7 +1787,7 @@ onBeforeUnmount(() => {
 /* The prompt box: a frame around a Monaco editor. It grows with the text (--content-h, set by the
    script) from two lines to six, and still stretches to the controls' height beside it. Basis 0:
    in a narrow pane the controls keep their full width and the box takes what is left. */
-.pane .prompt { position: relative; flex: 1 1 0; min-width: 180px; min-height: min(var(--content-h, 0px), 210px); max-height: 210px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.pane .prompt { position: relative; flex: 1 1 0; min-width: 180px; min-height: min(var(--content-h, 0px), 168px); max-height: 168px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .pane .prompt:focus-within { outline: 2px solid var(--ink); outline-offset: -1px; border-color: transparent; }
 /* Inset just past the rounded corners, so the editor's square ones stay inside the border. */
 .pane .prompt > div { position: absolute; inset: 3px; }
