@@ -112,8 +112,11 @@ export interface ClaudeSession {
   turns: ClaudeTurn[];
   // What graft has saved this session, as of its last finished turn. Absent until then.
   graftSavedUsd?: number;
-  // The footer's model button (S, O, M, F, N); see modelChoice. Absent, as on a new session, is opus.
+  // The footer's model button (S, O, M, F, N); see modelChoice. Absent, on a session from before 2026-12-09, is opus.
   model?: TurnModel;
+  // The model button was clicked or a prompt sent: the model is the user's now. Until then an empty
+  // session's model follows autoModel at every quota reading (server/main.ts's sendQuota).
+  modelFixed?: boolean;
   // agy's own id for this session's Gemini conversation (server/agy.ts). Absent until an N turn runs,
   // and again after a /clear or a fork that dropped Gemini turns: the next N turn then starts a new one.
   agyId?: string;
@@ -163,7 +166,8 @@ export function sortModels(values: string[], ids: Record<string, string>): strin
 // "neon" is Google's Gemini 4 Neon, run by the Antigravity CLI (server/agy.ts), not by Claude Code.
 export const TURN_MODELS = ["sonnet", "opus", "medium", "fable", "neon"] as const;
 export type TurnModel = (typeof TURN_MODELS)[number];
-// What a new session starts on (the user, 2026-12-09); a session with no model stored, every older one, is O.
+// What a new session starts on while there is no quota reading to pick from (autoModel); a session with no
+// model stored, every one from before 2026-12-09, is O.
 export const NEW_SESSION_MODEL: TurnModel = "neon";
 // ponytail: the one Gemini model, hardwired like Claude's three; agy's id for a run is this plus "-<effort>".
 export const NEON = "gemini-4-neon";
@@ -306,6 +310,39 @@ export function quotaSpend(use: QuotaUse | null, nowMs: number): string | null {
   const top = (windows: QuotaUse["windows"] = []): number => Math.max(0, ...windows.filter((window) => window.resetsAt === null || window.resetsAt * 1000 > nowMs).map((window) => window.pct ?? 0));
   const claude = top(use?.windows);
   return Math.max(claude, top(use?.gemini)) < 95 ? null : "$" + (claude >= 100 ? use!.spentUsd ?? 0 : 0).toFixed(2);
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+// The windows' lengths, in QuotaUse's order: Claude's 5h, 7d and Fable (weekly); Neon's 5h and 7d.
+const CLAUDE_LENGTHS = [5 * HOUR_MS, 7 * 24 * HOUR_MS, 7 * 24 * HOUR_MS];
+const GEMINI_LENGTHS = [5 * HOUR_MS, 7 * 24 * HOUR_MS];
+
+// Each window's score: its use in the reading minus the Settings graphs' pace line, the diagonal from 0% at
+// the window's start to 100% at its reset, at the reading's time. Above 0 is over pace. Null where the
+// reading has no percent or no reset; 0 for a window past its reset, which has started over. Fable's
+// missing reset falls back to the 7d one, as the graph does.
+export function paceScores(use: QuotaUse, nowMs: number): { claude: (number | null)[]; gemini: (number | null)[] } {
+  const score = (pct: number | null, length: number | undefined, resetsAt: number | null): number | null =>
+    length === undefined || pct === null || resetsAt === null ? null : resetsAt * 1000 <= nowMs ? 0 : pct - (100 * (use.at - (resetsAt * 1000 - length))) / length;
+  return {
+    claude: use.windows.map((window, index) => score(window.pct, CLAUDE_LENGTHS[index], window.resetsAt ?? (index === 2 ? use.windows[1]?.resetsAt ?? null : null))),
+    gemini: (use.gemini ?? []).map((window, index) => score(window.pct, GEMINI_LENGTHS[index], window.resetsAt)),
+  };
+}
+
+// What a new session starts on (the user, 2026-12-10): of Claude and Gemini, the one further from running
+// over, each judged by the worse of its 5h and 7d scores. N when Gemini's is the lower, else O (a tie too).
+// Never F: a Fable turn spends Claude's 5h and 7d windows as well as its own, so it is never further from a
+// limit than O. Fable's window stays out of Claude's score: O's advisor hardly moves it (1 point over 358
+// O and S turns, 2026-11 to -12). No Gemini numbers (agy missing or signed out) is O; no reading at all is
+// NEW_SESSION_MODEL.
+export function autoModel(use: QuotaUse | null, nowMs: number): TurnModel {
+  if (!use) return NEW_SESSION_MODEL;
+  const { claude, gemini } = paceScores(use, nowMs);
+  const worst = (scores: (number | null)[]): number | null => scores.reduce((top, score) => (score === null || (top !== null && top >= score) ? top : score), null);
+  const [claudeScore, geminiScore] = [worst(claude.slice(0, 2)), worst(gemini)];
+  if (claudeScore === null && geminiScore === null) return NEW_SESSION_MODEL;
+  return geminiScore !== null && (claudeScore === null || geminiScore < claudeScore) ? "neon" : "opus";
 }
 
 // ponytail: agy reports only remaining Google One AI credits, not USD spent; 100 credits = $1

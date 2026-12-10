@@ -13,6 +13,9 @@ Read this before changing `server/quota.ts`, the quota part of `claude-stats/ser
   missing or signed out; such a row is no change, `rowChanged`). They stay out of `state.windows`,
   which feeds the footers' spend warning. claude-stats keeps rows whole and needn't know the fields.
   Settings draws the windows as two more graphs and sums monthly drops in `g_credits` at $0.01/credit.
+- New sessions: every reading `sendQuota` sends also sets the model of each empty session whose button
+  was never clicked (`repickModels`; `autoModel` in `shared/types.ts`): N when Gemini's worse 5h/7d
+  pace score is below Claude's, else O. A click or the first prompt sets `modelFixed` and ends it.
 - Other readers share the lease: finance's judge (`server/src/quota-gate.js` on srv) posts only
   its state. claude-stats makes a graph row from any posted state (`addReadingRow`), so every
   reading lands on the graphs whoever took it.

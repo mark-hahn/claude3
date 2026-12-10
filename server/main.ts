@@ -61,7 +61,7 @@ import * as os from "os";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import { FIRST_TABS, HOSTS, ORIGINS, STATS_URL, type HostName, type Tab } from "../shared/config.ts";
-import { ANSWER_MARK, AUTH_FAILED, awaitingPlan, CLI_MISSING, defaultContextWindow, fileNote, imageNote, isGemini, modelChoice, NEW_SESSION_MODEL, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type RunningStatus, type ServerEvent, type StreamEvent } from "../shared/types.ts";
+import { ANSWER_MARK, AUTH_FAILED, autoModel, awaitingPlan, CLI_MISSING, defaultContextWindow, fileNote, imageNote, isGemini, modelChoice, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type QuotaUse, type RunningStatus, type ServerEvent, type StreamEvent } from "../shared/types.ts";
 import { agyEnv, agyModels, AgyRunner, AgyUnavailable, agyUsage, handoff } from "./agy.ts";
 import { captureScreen, PNG_DATA_URI } from "./capture.ts";
 import { childEnv, ClaudeCliRunner, copySessionTranscript, pruneCliDebug, setCliLog, swapSessionTranscripts, transcriptPath, truncateSessionTranscript, type RunLimits } from "./claudeCli.ts";
@@ -325,6 +325,26 @@ const runs = new Map<string, Promise<void>>();
 // agyUsage: each reading also takes the Google plan's use of Gemini from this host's agy, for the Gemini graphs.
 const quota = new QuotaService(DATA_DIR, DATA_DIR, log, agyUsage);
 
+// The newest reading sent to the pages: what a new session's model is picked from (autoModel).
+let lastUse: QuotaUse | null = null;
+const newSessionModel = (): ClaudeSession["model"] => autoModel(lastUse, Date.now());
+
+// A session not yet used keeps following the pick, so its footer shows what its first prompt will run on:
+// every empty one whose model button was never clicked (modelFixed) is set again at each reading.
+function repickModels(): void {
+  const model = newSessionModel();
+  for (const project of projects.values()) {
+    const stale = project.sessions.filter((session) => !session.turns.length && !session.modelFixed && !session.trashed && session.model !== model);
+    for (const session of stale) {
+      session.model = model;
+      sendSession(project, session);
+    }
+    if (stale.length) {
+      save(project);
+    }
+  }
+}
+
 // The plan's use for every footer (QuotaUse), to every page. state: one the caller already holds;
 // otherwise a reading, which the stats server's lease keeps to one endpoint call per cycle for the fleet.
 async function sendQuota(state?: QuotaState): Promise<void> {
@@ -336,7 +356,9 @@ async function sendQuota(state?: QuotaState): Promise<void> {
     }
     if (state.at) {
       const gemini = state.gemini ? [{ pct: state.gemini.g5_pct, resetsAt: state.gemini.g5_resets }, { pct: state.gemini.g7_pct, resetsAt: state.gemini.g7_resets }] : [];
-      broadcast({ type: "quota", use: { at: state.at, windows: state.windows.map(({ pct, resetsAt }) => ({ pct, resetsAt })), spentUsd: state.credits?.spentUsd ?? null, gemini } });
+      lastUse = { at: state.at, windows: state.windows.map(({ pct, resetsAt }) => ({ pct, resetsAt })), spentUsd: state.credits?.spentUsd ?? null, gemini };
+      broadcast({ type: "quota", use: lastUse });
+      repickModels();
     }
   } catch (error) {
     log(`Quota for the footer failed: ${errorText(error)}`);
@@ -386,9 +408,11 @@ async function submitPrompt(project: Project, body: Record<string, unknown>): Pr
   let session = project.sessions.find((entry) => entry.id === body.sessionId);
   if (!session) {
     // The pane's draft (no card picked): the session exists from its first prompt on.
-    session = { id: randomUUID(), name: firstWords(prompt), createdAt: Date.now(), updatedAt: Date.now(), trashed: false, turns: [], model: NEW_SESSION_MODEL };
+    session = { id: randomUUID(), name: firstWords(prompt), createdAt: Date.now(), updatedAt: Date.now(), trashed: false, turns: [], model: newSessionModel() };
     project.sessions.unshift(session);
   }
+  // From its first prompt on, the model is no longer picked for it (repickModels).
+  session.modelFixed = true;
   if (!session.turns.length && !session.name) {
     session.name = firstWords(prompt);
   }
@@ -702,7 +726,7 @@ function discardEmpty(project: Project, keep: string[]): void {
 }
 
 function addSession(project: Project): ClaudeSession {
-  const session: ClaudeSession = { id: randomUUID(), name: "", createdAt: Date.now(), updatedAt: Date.now(), trashed: false, turns: [], model: NEW_SESSION_MODEL };
+  const session: ClaudeSession = { id: randomUUID(), name: "", createdAt: Date.now(), updatedAt: Date.now(), trashed: false, turns: [], model: newSessionModel() };
   project.sessions.unshift(session);
   save(project);
   sendSession(project, session);
@@ -1089,6 +1113,7 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
         throw new Error(`Unknown model ${String(body.model)}.`);
       }
       session.model = body.model as ClaudeSession["model"];
+      session.modelFixed = true;
       break;
     case "planMode": {
       // The plan button ends any plan that waited: turning plan mode on again must not revive it.

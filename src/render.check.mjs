@@ -1,7 +1,7 @@
 // Self-check for the markdown renderer, answer text and trash-list picking ported from claude2: `node src/render.check.mjs`.
 // The ports un-doubled every backslash of claude2's template-literal source, so a missed one shows here.
 import assert from "node:assert/strict";
-import { AUTH_FAILED, awaitingPlan, compactLimit, defaultContextWindow, geminiCreditSpend, imageNote, modelChoice, olderCli, quotaSpend, shortModel, sortModels, turnModelCode, typedPrompt } from "../shared/types.ts";
+import { AUTH_FAILED, autoModel, awaitingPlan, compactLimit, defaultContextWindow, geminiCreditSpend, imageNote, modelChoice, olderCli, quotaSpend, shortModel, sortModels, turnModelCode, typedPrompt } from "../shared/types.ts";
 import { extraBlankLines, headingEnter, joinLines } from "./blankLines.ts";
 import { cropRect } from "./cropRect.ts";
 import { modifiedLine } from "./diffLine.ts";
@@ -80,6 +80,22 @@ import * as path from "node:path";
   assert.equal(overPace(neon(0, 51), now), true, "Neon 7d");
   assert.equal(overPace(neon(51, 51), now + 85 * hour * 1000), false, "Neon reset since the reading");
   assert.equal(overPace({ ...neon(0, 0), gemini: [{ pct: null, resetsAt: null }] }, now), false);
+
+  // A new session's model: N when Gemini's worse window is further under pace than Claude's worse one, else O.
+  // use(x) puts Claude at x - 50 (its 7d at -50), neon(a, b) puts Gemini's windows at a - 50 and b - 50.
+  const both = (claudeFive, geminiFive, geminiSeven) => ({ ...neon(geminiFive, geminiSeven), windows: use(claudeFive).windows });
+  assert.equal(autoModel(null, now), "neon", "no reading yet");
+  assert.equal(autoModel(use(0), now), "opus", "no Gemini numbers");
+  assert.equal(autoModel({ ...use(0), gemini: [{ pct: null, resetsAt: null }, { pct: null, resetsAt: null }] }, now), "opus", "Gemini signed out");
+  assert.equal(autoModel(both(40, 30, 30), now), "neon");
+  assert.equal(autoModel(both(40, 30, 41), now), "opus", "Gemini's worse window counts");
+  assert.equal(autoModel(both(40, 40, 0), now), "opus", "a tie is O");
+  assert.equal(autoModel(both(90, 60, 60), now), "neon", "both over pace: the one less over");
+  assert.equal(autoModel({ ...both(0, 30, 30), windows: use(0, null, 99).windows }, now), "opus", "Fable's window is not counted");
+  assert.equal(autoModel({ ...both(60, 0, 30), gemini: [{ pct: 99, resetsAt: now / 1000 - 1 }, neon(0, 30).gemini[1]] }, now), "neon", "a window past its reset scores 0");
+  // The reading of 2026-12-10 20:29 UTC: Claude -33.6 (5h), -46.5 (7d); Gemini -10.6 (5h), +13.9 (7d).
+  const live = { at: 1796934581142, windows: [{ pct: 3, resetsAt: 1796946000 }, { pct: 49, resetsAt: 1796961600 }, { pct: 53, resetsAt: 1796961600 }], spentUsd: 48.66, gemini: [{ pct: 24.2, resetsAt: 1796946309 }, { pct: 27.4, resetsAt: 1797457532 }] };
+  assert.equal(autoModel(live, live.at), "opus");
 }
 
 // Always a session open: Clean lands before the card is made, a burst of events makes one card,
