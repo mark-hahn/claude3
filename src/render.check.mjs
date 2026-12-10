@@ -1,7 +1,7 @@
 // Self-check for the markdown renderer, answer text and trash-list picking ported from claude2: `node src/render.check.mjs`.
 // The ports un-doubled every backslash of claude2's template-literal source, so a missed one shows here.
 import assert from "node:assert/strict";
-import { AUTH_FAILED, awaitingPlan, imageNote, modelChoice, olderCli, quotaSpend, shortModel, sortModels, typedPrompt } from "../shared/types.ts";
+import { AUTH_FAILED, awaitingPlan, imageNote, modelChoice, olderCli, quotaSpend, shortModel, sortModels, turnModelCode, typedPrompt } from "../shared/types.ts";
 import { extraBlankLines, headingEnter, joinLines } from "./blankLines.ts";
 import { cropRect } from "./cropRect.ts";
 import { modifiedLine } from "./diffLine.ts";
@@ -494,6 +494,12 @@ assert.equal(modelScopedWindow(undefined).pct, null);
   assert.equal(modelChoice(undefined, names).title, "Opus 5.5 xhigh, advisor Fable 5.2");
   // No list yet (a backend still asking its CLI): the names themselves.
   assert.equal(modelChoice("opus").title, "opus xhigh, advisor fable");
+  assert.equal(turnModelCode(undefined), "");
+  assert.equal(turnModelCode({ model: "sonnet", modelId: "claude-sonnet-5-5", effort: "xhigh" }), "S");
+  assert.equal(turnModelCode({ model: "claude-opus-5-5", modelId: "claude-opus-5-5", effort: "xhigh" }), "O");
+  assert.equal(turnModelCode({ model: "fable", modelId: "claude-fable-5-2", effort: "medium" }), "M");
+  assert.equal(turnModelCode({ model: "fable", modelId: "claude-fable-5-2", effort: "xhigh" }), "F");
+  assert.equal(turnModelCode({ model: "gemini-4-neon", modelId: "gemini-4-neon-xhigh", effort: "xhigh" }), "N");
   // A plan waits for an answer while its box is checked and the last turn was a plan turn that ended well.
   const planTurn = (extra = {}) => ({ plan: true, finished: true, stopped: false, error: null, ...extra });
   const planned = (turns, planMode = true) => awaitingPlan({ planMode, turns });

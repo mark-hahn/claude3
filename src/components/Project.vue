@@ -4,7 +4,7 @@
 // the others keep running and show their clocks here. Left out for now: management, Close.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { HOSTS, type HostName, type Tab } from "../../shared/config.ts";
-import { typedPrompt, type ClaudeSession, type RunningStatus, type ServerEvent } from "../../shared/types.ts";
+import { turnModelCode, typedPrompt, type ClaudeSession, type RunningStatus, type ServerEvent } from "../../shared/types.ts";
 import { authNeeded, listen, post, postHost } from "../api.ts";
 import { ask, say } from "../say.ts";
 import { beep } from "../beep.ts";
@@ -421,6 +421,11 @@ function firstPrompt(session: ClaudeSession): string {
   const prompt = typedPrompt(session.turns[0]?.prompt ?? "") || "No prompt.";
   return prompt.length > 800 ? prompt.slice(0, 800) + "…" : prompt;
 }
+function cardTitle(session: ClaudeSession): string {
+  const name = session.name || "New session";
+  const code = turnModelCode(session.turns[0]);
+  return code ? `${code}: ${name}` : name;
+}
 
 watch(selectedId, (id) => localStorage.setItem(selectedKey, id));
 // Only the trash list and a search can have a trashed session open. Off them (Trash clicked again,
@@ -553,7 +558,7 @@ onBeforeUnmount(() => {
             @keydown.esc.prevent="finishRename(session, false)"
             @blur="finishRename(session, true)"
           />
-          <span v-else class="card-name" :class="{ 'search-hit': searchText && nameMatches(session) }">{{ session.name || "New session" }}</span>
+          <span v-else class="card-name" :class="{ 'search-hit': searchText && nameMatches(session) }">{{ cardTitle(session) }}</span>
           <span class="card-meta">{{ timeLabel(session.updatedAt) }}</span>
           <span v-if="session.fromProject" class="card-from">From {{ session.fromProject }} project.</span>
           <span v-if="hitCounts.get(session.id)" class="card-hits">{{ hitCounts.get(session.id) }} {{ hitCounts.get(session.id) === 1 ? "match" : "matches" }}</span>

@@ -868,7 +868,8 @@ function controlChannel(args: string[], env: NodeJS.ProcessEnv, workspacePath: s
   close: () => void;
   exited: Promise<void>;
 } {
-  const child = spawn("claude", ["-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose", ...args], { cwd: workspacePath, env, stdio: ["pipe", "pipe", "ignore"] });
+  // Utility control probe (no user turn): keep TokenEconomizer hooks off so it logs no phantom session.
+  const child = spawn("claude", ["-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose", ...args], { cwd: workspacePath, env: { ...env, TE_DISABLE: "1" }, stdio: ["pipe", "pipe", "ignore"] });
   noteCliStart("context", child, workspacePath);
   const waiting = new Map<string, (response: Record<string, unknown> | undefined) => void>();
   let closed = false;
@@ -1369,7 +1370,8 @@ export function countCodeLines(text: string): number {
 
 export function collectProcess(command: string, args: string[], workspacePath: string, timeoutMs: number, stdinText: string | null, kind = `${command} ${args[0] ?? ""}`): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: workspacePath, env: childEnv(), stdio: ["pipe", "pipe", "pipe"] });
+    // Internal helper runs (models, titles, commit messages, auth status): never log into TokenEconomizer.
+    const child = spawn(command, args, { cwd: workspacePath, env: { ...childEnv(), TE_DISABLE: "1" }, stdio: ["pipe", "pipe", "pipe"] });
     noteCliStart(kind, child, workspacePath);
     child.stdin.on("error", () => undefined);
     child.stdin.end(stdinText ?? "");

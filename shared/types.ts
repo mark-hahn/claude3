@@ -189,6 +189,17 @@ export function modelChoice(pick: TurnModel | undefined, names: Record<string, s
   return { model, effort, advisor, title: `${name(model)} ${effort}, ${advisor ? "advisor " + name(advisor) : "no advisor"}` };
 }
 
+// Single-letter model code (S, O, M, F, N) for a turn's model & effort; "" when unknown or absent.
+export function turnModelCode(turn: Pick<ClaudeTurn, "model" | "modelId" | "effort"> | undefined): string {
+  if (!turn) return "";
+  const m = (turn.model || turn.modelId || "").toLowerCase();
+  if (isGemini(m) || m.includes("gemini")) return "N";
+  if (m.includes("fable")) return turn.effort === "medium" ? "M" : "F";
+  if (m.includes("opus")) return "O";
+  if (m.includes("sonnet")) return "S";
+  return "";
+}
+
 // What Enter on an empty prompt sends to approve a plan, and the line under a plan that waits for it.
 export const PLAN_APPROVED = "The plan is approved. Implement it.";
 export const PLAN_WAIT = "======= Response to this plan is needed =======";
@@ -287,4 +298,83 @@ export interface FileEntry {
   name: string;
   path: string;
   dir: boolean;
+}
+
+// Monthly accumulated TokenEconomizer activity & savings counters (UTC YYYY-MM; resets monthly).
+export interface TokenEconomizerTotals {
+  sessions: number;
+  activeSessions: number;
+  importedSessions: number;
+  overheadTokens: number;
+  proposerTokens: number;
+  proposerRuns: number;
+  judgeTokens: number;
+  judgeCalls: number;
+  otherOverheadTokens: number;
+  injectedSessions: number;
+  injectedTokens: number;
+  prunedSessions: number;
+  prunedRequests: number;
+  prunedToolRequests: number;
+  savedTokens: number;
+  nudges: number;
+  aborts: number;
+}
+
+// One repository x agent entry under ~/.tokeneconomizer/repos/<key>/<agent>.
+export interface TokenEconomizerRepo {
+  key: string;
+  label: string;
+  agent: string;
+  lastAt: number;
+  month: TokenEconomizerTotals;
+  // Persistent learned state (naturally carries across months).
+  microskills: {
+    activeFacts: number;
+    formingFacts: number;
+    injectedTokens: number;
+    sessionsLearned: number;
+    facts: string[];
+  };
+  toolprune: {
+    supported: boolean;
+    applied: string[];
+    proposed: string[];
+    pending: string[];
+    kept: string[];
+    usedCount: number;
+    catalogCount: number;
+    sessionsObserved: number;
+    promptsObserved: number;
+    topUnused: { tool: string; sessions: number; prompts: number }[];
+    // Measured prompt tokens saved per request for `applied` (cached from `te toolprune measure`), null if unmeasured.
+    savedPerRequest: number | null;
+    measuring: boolean;
+  };
+  loopguard: {
+    envelope: number | null;
+    greenTurns: number;
+    minSamples: number;
+  };
+}
+
+// One host's TokenEconomizer summary, returned by the `tokenEconomizer` host action.
+export interface TokenEconomizerSummary {
+  installed: boolean;
+  month: string;
+  earliestMonth: string | null;
+  config: {
+    enabled: boolean;
+    microskills: string;
+    toolprune: string;
+    loopguard: string;
+    repomap: string;
+    historyImport: boolean;
+    shadow: boolean;
+  };
+  catalogs: Record<string, { tools: number; version: string | null; probedAt: number | null }>;
+  paused: Record<string, { at: number; reason: string }>;
+  errors: { count: number; last: string };
+  totals: TokenEconomizerTotals;
+  repos: TokenEconomizerRepo[];
 }

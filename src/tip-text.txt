@@ -164,6 +164,7 @@ Click: end the search and leave the trash list.
 Click: open the session (during a search: step to its next hit).
 Long press: rename it.
 Alt-click: copy its name.
+Prefix (S:, O:, M:, F:, N:): the model used for the first prompt in the session.
 "From <name> project.": a session moved here when that project was deleted. It stays in the trash for good: no R, and it can't be forked.
 On the trash list: click picks just it, ctrl-click adds or drops it, shift-click adds a run.
 Hover: its first prompt.
@@ -504,7 +505,7 @@ Saved half a second after typing. Same list and editing keys as the prompt box.
 Ctrl-wheel: text size.
 
 @Settings Quotas
-Click: show the quota graphs: Claude's 5h and 7d, and under them the Google plan's two for Gemini (from agy, on the hosts where it is signed in).
+Click: show the quota graphs (Claude's 5h and 7d, and under them the Google plan's two for Gemini from agy) and, below them, the monthly TokenEconomizer summary for each host (wsl, win, srv).
 
 @Settings Models
 Click: show the models the CLI lists now (asked each time): name, description, max effort and context window in tokens (from the Models API). Under Claude's lines, the models this host's agy lists (Gemini's, and what else Antigravity offers), each with its highest effort and, once a turn has run on it, its window. The whole table is for reference: what a turn runs on is fixed by the footer's model button. A line above the table shows the CLI version on each host, in red (host name and version) for any host older than another, or showing ? because it didn't answer.
@@ -521,7 +522,16 @@ Unchecked when the pane opens. Check: show the graphs as a Pro plan would read t
 Lines stop at 100%; the figures under each graph show the full value.
 
 @Settings credits
-‹ / ›: the month before / after.
+‹ / ›: the month before / after (drives extra-usage credits, Speechmatics ASR spend, and the monthly TokenEconomizer stats below the graphs).
+
+@Settings TokenEconomizer
+Per-host (wsl, win, srv) TokenEconomizer savings and activity from each host's ~/.tokeneconomizer state (non-zero items only): measured prompt tokens saved by tool pruning (cached once per pruned tool set), Tool pruning (pruned/pending/proposed tools, requests omitted, unused streaks), Micro-skills (active/forming facts and injections), Loop guard (learned envelope, redirects and still-stuck notices), Overhead (proposer runs and judge calls), and sessions processed. Monthly counters reset on the 1st UTC and follow the month selector above; learned state persists.
+
+@Settings TokenEconomizer Notes
+Click: open or close the non-modal Notes dialog to the left of the Settings pane (explains the monthly reset rule and every TokenEconomizer label while leaving the Settings pane scrollable).
+
+@Settings TokenEconomizer Notes Close
+Click (or press Esc): close the TokenEconomizer Notes dialog.
 
 @quota graph
 Click: enlarge this graph; again, back to all of them.
