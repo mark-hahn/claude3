@@ -61,7 +61,7 @@ import * as os from "os";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import { FIRST_TABS, HOSTS, ORIGINS, STATS_URL, type HostName, type Tab } from "../shared/config.ts";
-import { ANSWER_MARK, AUTH_FAILED, awaitingPlan, CLI_MISSING, DEFAULT_CONTEXT_WINDOW, fileNote, imageNote, isGemini, modelChoice, NEW_SESSION_MODEL, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type RunningStatus, type ServerEvent, type StreamEvent } from "../shared/types.ts";
+import { ANSWER_MARK, AUTH_FAILED, awaitingPlan, CLI_MISSING, defaultContextWindow, fileNote, imageNote, isGemini, modelChoice, NEW_SESSION_MODEL, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type RunningStatus, type ServerEvent, type StreamEvent } from "../shared/types.ts";
 import { agyModels, AgyRunner, AgyUnavailable, agyUsage, handoff } from "./agy.ts";
 import { captureScreen, PNG_DATA_URI } from "./capture.ts";
 import { childEnv, ClaudeCliRunner, copySessionTranscript, pruneCliDebug, setCliLog, swapSessionTranscripts, transcriptPath, truncateSessionTranscript, type RunLimits } from "./claudeCli.ts";
@@ -495,7 +495,7 @@ async function runTurn(project: Project, session: ClaudeSession, prompt: string,
   const sent = handoff(session.turns, gemini, !gemini || !!session.agyId, prompt);
   const turn: ClaudeTurn = {
     id: randomUUID(), prompt, response: "", createdAt: Date.now(), completedAt: null, model, modelId: "", effort, advisor,
-    tokensIn: 0, tokensOut: 0, contextWindow: windows[model] ?? DEFAULT_CONTEXT_WINDOW, contextUsed: priorContext, cleared: false,
+    tokensIn: 0, tokensOut: 0, contextWindow: windows[model] ?? defaultContextWindow(model), contextUsed: priorContext, cleared: false,
     finished: false, stopped: false, error: null, costUsd: null, cliCostTotal: null, stopReason: null, turns: 0,
     maxTurns: LIMITS.maxTurns, durationMs: 0, ponySkips: [], ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(planning ? { plan: true } : {}),
   };
@@ -683,8 +683,8 @@ async function ctxTable(project: Project, session: ClaudeSession): Promise<unkno
       sessionId: session.id,
       workspacePath: project.tab.path,
       model,
-      contextWindow: windows[model] ?? DEFAULT_CONTEXT_WINDOW,
-      compactWindow: windows[model] ?? DEFAULT_CONTEXT_WINDOW,
+      contextWindow: windows[model] ?? defaultContextWindow(model),
+      compactWindow: windows[model] ?? defaultContextWindow(model),
       permissionMode: LIMITS.permissionMode,
       advisor,
     });

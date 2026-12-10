@@ -1,7 +1,7 @@
 // Self-check for the markdown renderer, answer text and trash-list picking ported from claude2: `node src/render.check.mjs`.
 // The ports un-doubled every backslash of claude2's template-literal source, so a missed one shows here.
 import assert from "node:assert/strict";
-import { AUTH_FAILED, awaitingPlan, imageNote, modelChoice, olderCli, quotaSpend, shortModel, sortModels, turnModelCode, typedPrompt } from "../shared/types.ts";
+import { AUTH_FAILED, awaitingPlan, compactLimit, defaultContextWindow, geminiCreditSpend, imageNote, modelChoice, olderCli, quotaSpend, shortModel, sortModels, turnModelCode, typedPrompt } from "../shared/types.ts";
 import { extraBlankLines, headingEnter, joinLines } from "./blankLines.ts";
 import { cropRect } from "./cropRect.ts";
 import { modifiedLine } from "./diffLine.ts";
@@ -38,6 +38,27 @@ import * as path from "node:path";
   assert.equal(quotaSpend(neon(100), now), "$0.00");
   assert.equal(quotaSpend(neon(100, now / 1000 - 1), now), null, "Neon reset since the reading");
   assert.equal(quotaSpend({ ...use(100), gemini: [{ pct: 96, resetsAt: null }] }, now), "$3.50");
+}
+
+// Gemini monthly overage charges: sums drops in remaining Google One AI credits at $0.01/credit,
+// ignoring top-ups and missing readings, seeded by the last reading before the month starts.
+{
+  const start = Date.UTC(2026, 11, 1);
+  const end = Date.UTC(2027, 0, 1);
+  const rows = [
+    { at: start - 300_000, g_credits: 2500 },
+    { at: start + 1000, g_credits: 2420 }, // -80 across the month boundary
+    { at: start + 2000, g_credits: null }, // host without agy: skipped
+    { at: start + 3000, g_credits: 2400 }, // -20
+    { at: start + 4000, g_credits: 4900 }, // top-up (+2500): ignored
+    { at: start + 5000, g_credits: 4850 }, // -50
+    { at: end + 1000, g_credits: 4000 }, // next month: ignored
+  ];
+  assert.deepEqual(geminiCreditSpend(rows, start, end), { credits: 150, usd: 1.5, remaining: 4850 });
+  assert.deepEqual(geminiCreditSpend(rows, start, end, { at: start + 5000, g_credits: 4850 }), { credits: 150, usd: 1.5, remaining: 4850 }, "same timestamp not double-counted");
+  assert.deepEqual(geminiCreditSpend(rows, start, end, { at: start + 6000, g_credits: 4820 }), { credits: 180, usd: 1.8, remaining: 4820 }, "newer live reading extends the month");
+  assert.deepEqual(geminiCreditSpend([{ at: start + 1000, g_credits: 0 }], start, end), { credits: 0, usd: 0, remaining: 0 });
+  assert.equal(geminiCreditSpend([{ at: start - 1000, g_credits: 500 }, { at: start + 1000, g_credits: null }], start, end), null, "month with no g_credits readings");
 }
 
 // The sidebar's red $: a window above its pace line at the reading's time, a reset window ignored.
@@ -500,6 +521,17 @@ assert.equal(modelScopedWindow(undefined).pct, null);
   assert.equal(turnModelCode({ model: "fable", modelId: "claude-fable-5-2", effort: "medium" }), "M");
   assert.equal(turnModelCode({ model: "fable", modelId: "claude-fable-5-2", effort: "xhigh" }), "F");
   assert.equal(turnModelCode({ model: "gemini-4-neon", modelId: "gemini-4-neon-xhigh", effort: "xhigh" }), "N");
+  // Context gauge ceiling: Neon starts at 1016K (2^20 - 33K) before any turn and follows the selected model.
+  assert.equal(defaultContextWindow("gemini-4-neon"), 1048576);
+  assert.equal(defaultContextWindow("opus"), 1000000);
+  assert.equal(compactLimit(null), 1015576, "draft pane defaults to Neon (1016K)");
+  assert.equal(compactLimit({ model: "neon", turns: [] }), 1015576, "empty Neon session");
+  assert.equal(compactLimit({ model: "opus", turns: [] }), 967000, "empty Opus session");
+  assert.equal(compactLimit({ turns: [] }), 967000, "old session with no model stored is Opus");
+  assert.equal(compactLimit({ model: "neon", turns: [{ model: "opus", contextWindow: 1000000 }] }), 1015576, "switching to Neon uses Neon's window");
+  assert.equal(compactLimit({ model: "neon", turns: [{ model: "opus", contextWindow: 1000000 }] }, true), 967000, "active Opus turn keeps its window even if button changed");
+  assert.equal(compactLimit({ model: "opus", turns: [{ model: "gemini-4-neon", contextWindow: 1048576 }] }), 967000, "switching to Opus uses Claude's window");
+  assert.equal(compactLimit({ model: "neon", turns: [{ model: "gemini-4-neon", contextWindow: 2097152 }] }), 2064152, "recorded Neon window is kept");
   // A plan waits for an answer while its box is checked and the last turn was a plan turn that ended well.
   const planTurn = (extra = {}) => ({ plan: true, finished: true, stopped: false, error: null, ...extra });
   const planned = (turns, planMode = true) => awaitingPlan({ planMode, turns });

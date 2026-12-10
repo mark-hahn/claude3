@@ -522,7 +522,10 @@ Unchecked when the pane opens. Check: show the graphs as a Pro plan would read t
 Lines stop at 100%; the figures under each graph show the full value.
 
 @Settings credits
-‹ / ›: the month before / after (drives extra-usage credits, Speechmatics ASR spend, and the monthly TokenEconomizer stats below the graphs).
+‹ / ›: the month before / after (drives Claude extra-usage spend, Gemini AI-credit overages, Speechmatics ASR spend, and the monthly TokenEconomizer stats below the graphs).
+Claude: Anthropic extra-usage dollars spent in the UTC month, with the quota reading's age (pink during a 429 pause).
+Gemini: Google One AI credits spent in the UTC month (sum of drops in remaining credits at $0.01/credit; top-ups ignored).
+ASR: tv project's Speechmatics spend for the Los Angeles month, with its reading's age.
 
 @Settings TokenEconomizer
 Per-host (wsl, win, srv) TokenEconomizer savings and activity from each host's ~/.tokeneconomizer state (non-zero items only): measured prompt tokens saved by tool pruning (cached once per pruned tool set), Tool pruning (pruned/pending/proposed tools, requests omitted, unused streaks), Micro-skills (active/forming facts and injections), Loop guard (learned envelope, redirects and still-stuck notices), Overhead (proposer runs and judge calls), and sessions processed. Monthly counters reset on the 1st UTC and follow the month selector above; learned state persists.

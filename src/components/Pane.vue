@@ -7,7 +7,7 @@
 // prompt editor.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { HostName, Tab } from "../../shared/config.ts";
-import { awaitingPlan, COMPACT_RESERVE, DEFAULT_CONTEXT_WINDOW, modelChoice, NEW_SESSION_MODEL, PLAN_APPROVED, PLAN_WAIT, quotaSpend, shortModel, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type RunningStatus } from "../../shared/types.ts";
+import { awaitingPlan, compactLimit, modelChoice, NEW_SESSION_MODEL, PLAN_APPROVED, PLAN_WAIT, quotaSpend, shortModel, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type RunningStatus } from "../../shared/types.ts";
 import { modelPicks, post, postHost, quotaUse } from "../api.ts";
 import { ask, say } from "../say.ts";
 import { cropRect } from "../cropRect.ts";
@@ -1068,10 +1068,11 @@ function fitPrompt(): void {
 // ponytail: flags of deleted sessions stay in localStorage; a few bytes each.
 const bigPrompt = ref(false);
 // Ctrl-wheel sizes the big box, remembered under BIG_FONT_KEY, and the markdown view over it draws at
-// the editor's size (promptSize). The small box stays at the default size.
+// the editor's size (promptSize). The small box stays at PROMPT_FONT, 21px at the user's asking.
 const BIG_FONT_KEY = "claude3.bigPromptFontSize";
-const promptSize = ref(14);
-const applyBigFont = (): void => promptBox?.updateOptions({ fontSize: bigPrompt.value ? Number(localStorage.getItem(BIG_FONT_KEY)) || 14 : 14 });
+const PROMPT_FONT = 21;
+const promptSize = ref(PROMPT_FONT);
+const applyBigFont = (): void => promptBox?.updateOptions({ fontSize: bigPrompt.value ? Number(localStorage.getItem(BIG_FONT_KEY)) || PROMPT_FONT : PROMPT_FONT });
 watch(bigPrompt, applyBigFont);
 const bigKey = (id: string): string => `bigPrompt:${props.tab.id}:${id}`;
 function storeBig(id: string, on: boolean): void {
@@ -1472,8 +1473,8 @@ function stop(): void {
 // The context gauge: the conversation's level against where the CLI compacts it. A click when
 // nothing is running compacts now.
 const compactAt = computed(() => {
-  const window = (active.value ? latest.value?.contextWindow : undefined) ?? turns().at(-1)?.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
-  return Math.max(1000, window - COMPACT_RESERVE);
+  void props.version;
+  return compactLimit(props.session, active.value);
 });
 const contextUsed = computed(() => {
   void props.version;
@@ -1592,7 +1593,7 @@ onMounted(() => {
   bigPrompt.value = localStorage.getItem(bigKey(switchedFrom)) === "1";
   // Monaco places the caret on an all-ASCII line by counting columns instead of measuring;
   // measuring is always right.
-  const box = (promptBox = monaco.editor.create(promptHostEl.value!.firstElementChild as HTMLElement, { ...editorOptions, disableMonospaceOptimizations: true, value: draft.value }));
+  const box = (promptBox = monaco.editor.create(promptHostEl.value!.firstElementChild as HTMLElement, { ...editorOptions, fontSize: PROMPT_FONT, disableMonospaceOptimizations: true, value: draft.value }));
   box.onDidContentSizeChange(fitPrompt);
   addWheelZoom(box, BIG_FONT_KEY, () => bigPrompt.value);
   followFontSize(box, (size) => (promptSize.value = size));
@@ -1728,11 +1729,12 @@ onBeforeUnmount(() => {
 <style>
 /* Ported from claude2's conversation pane. Not scoped: the history is built by script, and its
    elements carry no scope attribute. Font sizes stay in 14-18px and text is solid black (CLAUDE.md),
-   except the history's ctrl-wheel size (--pane-font-size, 1em below it), at the user's asking. */
+   except, at the user's asking, the history's ctrl-wheel size (--pane-font-size, 1em below it) and
+   the prompt box and footer, which are 21px. */
 .pane { height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--page); }
 .pane > .history { grid-area: 1 / 1; }
 .pane .dock { display: flex; align-items: stretch; gap: 10px; border-top: 1px solid var(--border); background: var(--page); padding: 8px 12px; }
-.pane .dock-controls { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 4px; flex: 0 1 auto; min-width: 0; margin-left: auto; }
+.pane .dock-controls { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 4px; flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: 21px; }
 .pane .dock-controls button { min-height: 0; padding: 3px 8px; }
 /* contain: no long code line in a box sets the pane's minimum width; only the dock does (Project's grid). */
 .pane .history { overflow-y: auto; overflow-x: hidden; min-height: 0; padding: 10px 12px 4px; outline: none; contain: inline-size; font-size: var(--pane-font-size, 14px); }
@@ -1780,13 +1782,13 @@ onBeforeUnmount(() => {
 /* Stuck to the bottom of the box's visible part, so a long plan still shows that it waits for an answer. */
 .pane .plan-wait { position: sticky; bottom: 0; margin-top: 10px; background: #ffe9a8; border: 1px solid #d9a400; border-radius: 6px; padding: 6px 10px; color: #000; font-size: 14px; font-weight: 700; text-align: center; }
 /* The plan and model buttons: one letter at a fixed width, so a new label never moves the row. */
-.pane .pick { width: calc(1ch + 20px); padding-inline: 0; color: #000; font-size: 16px; font-weight: 700; }
+.pane .pick { width: calc(1ch + 20px); padding-inline: 0; color: #000; font-weight: 700; }
 .pane .run-arrow { font-weight: 700; margin-right: 6px; animation: run-blink 0.6s steps(1) infinite; }
 @keyframes run-blink { 50% { visibility: hidden; } }
 /* The prompt box: a frame around a Monaco editor. It grows with the text (--content-h, set by the
    script) from two lines to six, and still stretches to the controls' height beside it. Basis 0:
    in a narrow pane the controls keep their full width and the box takes what is left. */
-.pane .prompt { position: relative; flex: 1 1 0; min-width: 180px; min-height: min(var(--content-h, 0px), 144px); max-height: 144px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.pane .prompt { position: relative; flex: 1 1 0; min-width: 180px; min-height: min(var(--content-h, 0px), 210px); max-height: 210px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .pane .prompt:focus-within { outline: 2px solid var(--ink); outline-offset: -1px; border-color: transparent; }
 /* Inset just past the rounded corners, so the editor's square ones stay inside the border. */
 .pane .prompt > div { position: absolute; inset: 3px; }
@@ -1820,7 +1822,7 @@ onBeforeUnmount(() => {
 .pane .stop.stopping:not(:disabled) { background: #ffd4d4; }
 .pane .indicator { border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; font-weight: 700; white-space: nowrap; }
 /* One letter at a fixed width, so the pill never resizes as the phase changes. */
-.pane .finish { width: calc(2ch + 16px); flex: none; display: flex; align-items: center; justify-content: center; height: calc(1.45em + 6px); font-size: 16.8px; }
+.pane .finish { width: calc(2ch + 16px); flex: none; display: flex; align-items: center; justify-content: center; height: calc(1.45em + 6px); }
 .pane .indicator.done { background: #fff; }
 .pane .indicator.active { border-color: #e2a3a3; background: #fde0e0; }
 .pane .indicator.active.waiting { border-color: #a5d6a7; background: #e3f6e4; }

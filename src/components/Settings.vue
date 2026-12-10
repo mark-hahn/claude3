@@ -5,7 +5,7 @@
 // The script uses element ids, looked up inside this pane: every tab with it open has its own.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { HOSTS, type HostName, type Tab } from "../../shared/config.ts";
-import { olderCli, shortModel, type TokenEconomizerRepo, type TokenEconomizerSummary, type TokenEconomizerTotals } from "../../shared/types.ts";
+import { geminiCreditSpend, olderCli, shortModel, type TokenEconomizerRepo, type TokenEconomizerSummary, type TokenEconomizerTotals } from "../../shared/types.ts";
 import { post, postHost } from "../api.ts";
 import { say } from "../say.ts";
 import { checkModels, modelsChanged, type ModelRow } from "../modelsWatch.ts";
@@ -410,9 +410,10 @@ function render(): void {
 
 function renderAge(): void {
   const age = byId("q-age");
-  if (!age) return;
-  age.textContent = payload.readAt ? elapsed(payload.readAt) : "";
-  age.style.background = payload.state && payload.state.pausedUntil > Date.now() ? "#ffd0d0" : "";
+  if (age) {
+    age.textContent = payload.readAt ? elapsed(payload.readAt) : "";
+    age.style.background = payload.state && payload.state.pausedUntil > Date.now() ? "#ffd0d0" : "";
+  }
   const asrAge = byId("q-asr-age");
   if (asrAge) asrAge.textContent = elapsed(Number(asrAge.dataset.at));
 }
@@ -422,9 +423,11 @@ function elapsed(at: number): string {
   return Math.floor(ageMs / 60000) + ":" + String(Math.floor((ageMs % 60000) / 1000)).padStart(2, "0");
 }
 
-// The month selector drives all three figures. Usage is the extra-usage credits spent: the current
-// month takes the live reading first; otherwise, and for past months, the newest row in that
-// month with a credits block. Months are UTC: credits reset at 00:00 UTC on the 1st.
+// The month selector drives all four figures (Claude, Gemini, ASR, and TokenEconomizer).
+// Claude is the extra-usage dollars spent: the current month takes the live reading first;
+// otherwise, and for past months, the newest row in that month with a credits block.
+// Gemini sums drops in remaining Google One AI credits across the month at $0.01/credit.
+// Months are UTC: Claude's credits reset at 00:00 UTC on the 1st.
 function renderCredits(): void {
   const node = byId("q-credits");
   if (!node) return;
@@ -435,7 +438,7 @@ function renderCredits(): void {
     return Boolean(first && first < key);
   });
   const older = (rows.length > 0 && rows[0].at < start) || teOlder;
-  const nav = '<button data-month="older"' + (older ? "" : " disabled") + ">‹</button><span>" + label + '</span><button data-month="newer"' + (creditMonth.value === 0 ? " disabled" : "") + ">›</button>";
+  const nav = '<span class="q-nav"><button data-month="older"' + (older ? "" : " disabled") + ">‹</button><span>" + label + '</span><button data-month="newer"' + (creditMonth.value === 0 ? " disabled" : "") + ">›</button></span>";
   const live = creditMonth.value === 0 && payload.state && payload.state.credits;
   let spent = live ? numeric(live.spentUsd) : null;
   if (spent === null) {
@@ -446,20 +449,32 @@ function renderCredits(): void {
       }
     }
   }
-  const usage = "<span>" + (spent === null ? "" : escapeHtml(money(spent)) + (creditMonth.value === 0 ? "/" : "")) + (creditMonth.value === 0 ? '<span id="q-age"></span>' : "") + "</span>";
+  const claudeValue = spent === null ? (loading && creditMonth.value === 0 ? "..." : "—") : escapeHtml(money(spent));
+  const claudeAge = creditMonth.value === 0 && payload.readAt ? '/<span id="q-age"></span>' : "";
+  const claude = '<span class="q-cost">Claude: ' + claudeValue + claudeAge + "</span>";
+  const liveGemini = creditMonth.value === 0 && payload.state?.at && payload.state?.gemini
+    ? { at: payload.state.at, g_credits: payload.state.gemini.g_credits }
+    : null;
+  const gem = geminiCreditSpend(rows, start, end, liveGemini);
+  const gemValue = gem === null ? (loading && creditMonth.value === 0 ? "..." : "—") : escapeHtml(money(gem.usd));
+  const gemTitle = gem === null
+    ? "Gemini overage charges (tracked from Google One AI credit drops)"
+    : "Gemini AI credit overages: " + gem.credits + " cr spent (~" + money(gem.usd) + " at $0.01/cr)"
+      + (creditMonth.value === 0 && gem.remaining !== null ? ", " + gem.remaining + " cr left" : "");
+  const gemini = '<span class="q-cost" title="' + escapeHtml(gemTitle) + '">Gemini: ' + gemValue + "</span>";
   // Speechmatics months are Los Angeles time. ERR marks a failed latest read; the age is since the last good one.
   if (!(key in speechmatics)) loadSpeechmatics(key);
   const asr = speechmatics[key];
-  let speech = '<span class="q-asr">Asr: ...</span>';
+  let speech = '<span class="q-cost">ASR: ...</span>';
   if (asr !== undefined) {
-    const parts = ["Asr:"];
+    const parts = ["ASR:"];
     if (asr.error) parts.push("ERR");
     if (typeof asr.usd === "number") parts.push(escapeHtml(money(asr.usd)));
     const age = typeof asr.at === "number" ? '/<span id="q-asr-age" data-at="' + asr.at + '">' + elapsed(asr.at) + "</span>" : "";
     const hours = typeof asr.hrs === "number" ? escapeHtml(asr.hrs.toFixed(1)) + " audio hours" : "never read";
-    speech = '<span class="q-asr" title="tv ASR on Speechmatics: ' + hours + '">' + parts.join(" ") + age + "</span>";
+    speech = '<span class="q-cost" title="tv ASR on Speechmatics: ' + hours + '">' + parts.join(" ") + age + "</span>";
   }
-  node.innerHTML = nav + usage + speech;
+  node.innerHTML = nav + claude + gemini + speech;
   renderAge();
 }
 
@@ -867,9 +882,10 @@ onBeforeUnmount(() => {
 .settings .actions { display: flex; align-items: center; gap: 12px; font-size: 14px; }
 .settings .actions label { position: relative; top: 2px; }
 .settings .actions label input { position: relative; top: 2px; }.settings #q-age { font-size: 14px; font-variant-numeric: tabular-nums; }
-.settings .credits { display: flex; align-items: center; gap: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.settings .credits { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.settings .credits .q-nav { display: inline-flex; align-items: center; gap: 8px; }
 .settings .credits button { min-height: 21px; padding: 0 4px; }
-.settings .credits .q-asr { margin-left: 10px; }
+.settings .credits .q-cost { white-space: nowrap; }
 .settings .quota-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; }
 .settings .quota-body.single { overflow: hidden; }
 .settings .graphs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; flex: none; }

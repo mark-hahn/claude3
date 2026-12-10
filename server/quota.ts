@@ -646,6 +646,7 @@ function creditsFrom(value: Record<string, unknown> | undefined): QuotaState["cr
 function rowFromState(state: QuotaState): QuotaReadingRow {
   const find = (key: string): QuotaWindowState | undefined => state.windows.find((windowState) => windowState.key === key);
   const [five, seven, model] = [find("five"), find("seven"), find("model")];
+  const g = state.gemini;
   return {
     at: state.at ?? Date.now(),
     five_pct: five?.pct ?? null,
@@ -656,11 +657,15 @@ function rowFromState(state: QuotaState): QuotaReadingRow {
     fable_resets: model?.resetsAt ?? null,
     spent_usd: state.credits?.spentUsd ?? null,
     limit_usd: state.credits?.limitUsd ?? null,
-    ...(state.gemini ?? { g5_pct: null, g5_resets: null, g7_pct: null, g7_resets: null }),
+    g5_pct: g?.g5_pct ?? null,
+    g5_resets: g?.g5_resets ?? null,
+    g7_pct: g?.g7_pct ?? null,
+    g7_resets: g?.g7_resets ?? null,
+    g_credits: g?.g_credits ?? null,
   };
 }
 
-const rowKeys = ["five_pct", "five_resets", "seven_pct", "seven_resets", "fable_pct", "fable_resets", "spent_usd", "limit_usd", "g5_pct", "g5_resets", "g7_pct", "g7_resets"] as const;
+const rowKeys = ["five_pct", "five_resets", "seven_pct", "seven_resets", "fable_pct", "fable_resets", "spent_usd", "limit_usd", "g5_pct", "g5_resets", "g7_pct", "g7_resets", "g_credits"] as const;
 
 // A Gemini field the new row lacks is a host without agy's reading, not a change: or the rows of a
 // host with it and one without would never fold.

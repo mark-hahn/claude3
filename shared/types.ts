@@ -3,6 +3,8 @@
 import type { HostName, Tab } from "./config.ts";
 
 export const DEFAULT_CONTEXT_WINDOW = 1000000;
+// Gemini 4 Neon's 1M window is binary (2^20), as agy reports in usage_update.size.
+export const NEON_CONTEXT_WINDOW = 1048576;
 
 // The CLI never lets the context reach the window: it holds back up to 20,000 tokens for the reply
 // and a further 13,000 of headroom, and auto-compacts the conversation at what is left. That figure,
@@ -191,6 +193,17 @@ export function modelChoice(pick: TurnModel | undefined, names: Record<string, s
   return { model, effort, advisor, title: `${name(model)} ${effort}, ${advisor ? "advisor " + name(advisor) : "no advisor"}` };
 }
 
+export const defaultContextWindow = (model: string): number => (isGemini(model) ? NEON_CONTEXT_WINDOW : DEFAULT_CONTEXT_WINDOW);
+
+// The context gauge's ceiling: the running turn's window while active, else the selected model's
+// last recorded window (or its default, so Neon starts at 1016K rather than 967K), minus reserve.
+export function compactLimit(session: Pick<ClaudeSession, "model" | "turns"> | null | undefined, active = false): number {
+  const model = modelChoice(session ? session.model : NEW_SESSION_MODEL).model;
+  const turns = session?.turns ?? [];
+  const last = active ? turns.at(-1) : turns.filter((turn) => turn.model === model).at(-1);
+  return Math.max(1000, (last?.contextWindow || defaultContextWindow(model)) - COMPACT_RESERVE);
+}
+
 // Single-letter model code (S, O, M, F, N) for a turn's model & effort; "" when unknown or absent.
 export function turnModelCode(turn: Pick<ClaudeTurn, "model" | "modelId" | "effort"> | undefined): string {
   if (!turn) return "";
@@ -293,6 +306,41 @@ export function quotaSpend(use: QuotaUse | null, nowMs: number): string | null {
   const top = (windows: QuotaUse["windows"] = []): number => Math.max(0, ...windows.filter((window) => window.resetsAt === null || window.resetsAt * 1000 > nowMs).map((window) => window.pct ?? 0));
   const claude = top(use?.windows);
   return Math.max(claude, top(use?.gemini)) < 95 ? null : "$" + (claude >= 100 ? use!.spentUsd ?? 0 : 0).toFixed(2);
+}
+
+// ponytail: agy reports only remaining Google One AI credits, not USD spent; 100 credits = $1
+// (US packs: 2,500 for $25). Monthly spend is the sum of drops between readings (top-ups ignored;
+// spend during the same polling interval as a top-up or by other Google One apps can't be separated).
+export const GEMINI_USD_PER_CREDIT = 0.01;
+
+// Gemini overage charges for a UTC month [start, end): sums drops in g_credits across readings,
+// seeded by the last reading before `start` so drops across the 1st aren't missed. Null when no
+// reading in the month carried g_credits.
+export function geminiCreditSpend(
+  rows: readonly { at: number; g_credits?: number | null }[],
+  start: number,
+  end: number,
+  live?: { at: number; g_credits?: number | null } | null,
+): { credits: number; usd: number; remaining: number | null } | null {
+  let prev: number | null = null;
+  let credits = 0;
+  let seen = false;
+  let lastAt = -Infinity;
+  const step = (at: number, raw: number | null | undefined): void => {
+    if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) return;
+    if (at < start) {
+      prev = raw;
+      return;
+    }
+    if (at >= end) return;
+    if (prev !== null && raw < prev) credits += prev - raw;
+    prev = raw;
+    seen = true;
+    lastAt = at;
+  };
+  for (const row of rows) step(row.at, row.g_credits);
+  if (live && live.at > lastAt) step(live.at, live.g_credits);
+  return seen ? { credits, usd: Math.round(credits * GEMINI_USD_PER_CREDIT * 100) / 100, remaining: prev } : null;
 }
 
 // One line of the Files tree.

@@ -47,7 +47,7 @@ require("readline").createInterface({ input: process.stdin }).on("line", (line) 
 `);
 fs.chmodSync(fake, 0o755);
 process.env.HOME = home;
-const { AgyRunner, AgyUnavailable, handoff, parseAgyModels, parseAgyUsage } = await import("./agy.ts");
+const { AgyRunner, AgyUnavailable, handoff, parseAgyCredits, parseAgyModels, parseAgyUsage } = await import("./agy.ts");
 const { HANDOFF_END } = await import("./claudeCli.ts");
 const { ANSWER_MARK, TOOL_LINE_MARK } = await import("../shared/types.ts");
 
@@ -118,6 +118,10 @@ assert.deepEqual(
   parseAgyUsage(JSON.stringify({ command: { data: { groups: [{ name: "Gemini Models", buckets: [{ id: "gemini-weekly", remaining_fraction: 0.75, reset_time: "2026-12-16T21:45:32Z" }, { id: "gemini-5h", remaining_fraction: 1, reset_time: "" }] }, { name: "Claude and GPT models", buckets: [{ id: "3p-5h", remaining_fraction: 0.5 }] }] } } })),
   { g5_pct: 0, g5_resets: null, g7_pct: 25, g7_resets: Date.parse("2026-12-16T21:45:32Z") / 1000 },
 );
+assert.equal(parseAgyCredits(JSON.stringify({ command: { data: { remaining_credits: 2450 } } })), 2450);
+assert.equal(parseAgyCredits(JSON.stringify({ command: { data: { remaining_credits: 0 } } })), 0);
+assert.equal(parseAgyCredits(JSON.stringify({ command: { data: { remaining_credits: -5 } } })), null);
+assert.equal(parseAgyCredits(JSON.stringify({ command: { data: {} } })), null);
 
 // The handoff: what a CLI is told of the turns it never saw.
 const claude = (prompt, response, extra = {}) => ({ prompt, response, model: "opus", cleared: false, ...extra });

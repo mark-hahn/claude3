@@ -466,16 +466,17 @@ export async function agyModels(): Promise<AgyModel[]> {
   return rows;
 }
 
-// The Google plan's use of its Gemini models as quota-reading row fields: each window's percent used
-// and its reset in epoch seconds. `agy usage --json` gives what is left of each as a fraction.
+// The Google plan's use of its Gemini models as quota-reading row fields: each window's percent used,
+// its reset in epoch seconds (`agy usage --json`), and remaining Google One AI credits (`agy -p "/credits"`).
 export interface GeminiUse {
   g5_pct: number | null;
   g5_resets: number | null;
   g7_pct: number | null;
   g7_resets: number | null;
+  g_credits: number | null;
 }
 
-export function parseAgyUsage(text: string): GeminiUse {
+export function parseAgyUsage(text: string): Omit<GeminiUse, "g_credits"> {
   const data = recordOf(recordOf(recordOf(JSON.parse(text))?.command)?.data);
   const groups = (Array.isArray(data?.groups) ? data.groups : []).map(recordOf);
   const gemini = groups.find((group) => /gemini/i.test(stringOf(group?.name)));
@@ -491,8 +492,17 @@ export function parseAgyUsage(text: string): GeminiUse {
   return { g5_pct, g5_resets, g7_pct, g7_resets };
 }
 
+export function parseAgyCredits(text: string): number | null {
+  const value = numberOf(recordOf(recordOf(recordOf(JSON.parse(text))?.command)?.data)?.remaining_credits);
+  return value !== null && value >= 0 ? value : null;
+}
+
 export async function agyUsage(): Promise<GeminiUse> {
-  return parseAgyUsage(await run(["usage", "--json"], 20000));
+  const [usage, g_credits] = await Promise.all([
+    run(["usage", "--json"], 20000),
+    run(["-p", "/credits", "--output-format", "json"], 20000).then(parseAgyCredits, () => null),
+  ]);
+  return { ...parseAgyUsage(usage), g_credits };
 }
 
 // Claude Code and agy each keep their own conversation, so a session that changes CLI part way has
