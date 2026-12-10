@@ -11,7 +11,7 @@ import { MessageHistory } from "./messageHistory.ts";
 import { pick } from "./pick.ts";
 import { answerText, matchCount, occurrences, renderMarkdown } from "./render.ts";
 import { byName, folderName, foldersBetween, nextTab, parentFolder, sameName } from "./tabList.ts";
-import { findBack, STAMP } from "./termFind.ts";
+import { findBack, lineDots, STAMP } from "./termFind.ts";
 import { wheelZoom } from "./wheelZoom.ts";
 import { fileActions, numberedName } from "../server/files.ts";
 import { headText, layoutGraph, MESSAGE_ARGS, parseMessages, rewordHead, webUrl } from "../server/gitGraph.ts";
@@ -569,6 +569,25 @@ assert.equal(modelScopedWindow(undefined).pct, null);
   const stamps = (line) => [...line.matchAll(STAMP)].map((match) => match[0]);
   for (const stamp of ["11-11 16:02:27", "2026-11 16:02:27", "26-11 16:02", "11-11 16:02", "2026-11 16:02", "11/11 16:02:27", "2026/11 16:02:27", "26/11 16:02", "11/11 16:02", "2026/11 16:02", "2026-11-11 16:02:27", "2026-11-11T16:02:27.123", "Nov 11", "November 11", "Nov 11 2026", "November 11 2026", "Nov 11, 2026", "Sept 9", "Nov 11 16:02:27", "May 1 2026 16:02", "Nov  7 16:37", "Nov  7  2026", "11-11   16:02"]) assert.deepEqual(stamps(`at ${stamp}: ok`), [stamp]);
   assert.deepEqual(stamps("x11-11 16:02 1-11 16:02 11-11 1602 11-11 16:02am 11.11 16:02 nov 11 Novel 11 xNov 11 Nov 111 Nov 2026"), []);
+}
+
+// The Term pane's line dots: real lines get a dot, wrapped continuations, unused rows below the cursor and the alternate screen don't.
+{
+  const make = (rows, extra = {}) => ({
+    type: "normal",
+    viewportY: 0,
+    baseY: 0,
+    cursorY: 0,
+    length: rows.length,
+    getLine: (y) => rows[y] && { isWrapped: rows[y][1], translateToString: (trim) => (trim ? rows[y][0].trimEnd() : rows[y][0]) },
+    ...extra,
+  });
+  const rows = [["abcdef", false], ["gh", true], ["", false], ["$ ", false], ["", false], ["", false]];
+  assert.deepEqual(lineDots(make(rows, { cursorY: 3 }), 6), [true, false, true, true, false, false]);
+  // Scrolled into a wrapped continuation at the top of the viewport, and non-empty text below cursorY.
+  assert.deepEqual(lineDots(make([["a", false], ["b", true], ["c", false], ["d", false], ["", false]], { viewportY: 1, cursorY: 1 }), 4), [false, true, true, false]);
+  // Alternate screen shows no dots.
+  assert.deepEqual(lineDots(make(rows, { type: "alternate", cursorY: 3 }), 6), [false, false, false, false, false, false]);
 }
 
 // The Git popup's Web button: every form of a remote becomes the repo's https page; a local path has none.

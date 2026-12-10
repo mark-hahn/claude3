@@ -33,3 +33,29 @@ export function findBack(buffer: FindBuffer, cols: number, text: string, before?
 const TIME = String.raw`\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?`;
 const MONTH = "Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?";
 export const STAMP = new RegExp(String.raw`\b(?:(?:\d{4}[-/])?(?:\d{4}|\d{2})[-/]\d{2}(?: +|T)${TIME}|(?:${MONTH}) +\d{1,2}(?:,? +\d{4})?(?: +${TIME})?)\b`, "g");
+
+export interface DotsBuffer extends FindBuffer {
+  type: "normal" | "alternate";
+  viewportY: number;
+  baseY: number;
+  cursorY: number;
+}
+
+// Which visible rows of the terminal start a real line (for the gutter's line dots, like Monaco's):
+// none on the alternate screen, none on wrapped continuations, and none on unused blank rows below
+// the cursor and the last non-empty row.
+export function lineDots(buffer: DotsBuffer, rows: number): boolean[] {
+  if (buffer.type !== "normal") return Array(rows).fill(false);
+  let last = Math.min(buffer.length - 1, buffer.baseY + buffer.cursorY);
+  for (let y = buffer.length - 1; y > last; y--) {
+    if (buffer.getLine(y)?.translateToString(true)) {
+      last = y;
+      break;
+    }
+  }
+  return Array.from({ length: rows }, (_, row) => {
+    const y = buffer.viewportY + row;
+    const line = y <= last ? buffer.getLine(y) : undefined;
+    return Boolean(line && !line.isWrapped);
+  });
+}

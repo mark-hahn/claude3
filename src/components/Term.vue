@@ -9,7 +9,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { HOSTS, type HostName, type Tab } from "../../shared/config.ts";
 import { postHost } from "../api.ts";
 import { say } from "../say.ts";
-import { findBack, STAMP } from "../termFind.ts";
+import { findBack, lineDots, STAMP } from "../termFind.ts";
 import FolderPicker from "./FolderPicker.vue";
 
 // index: which of the pane's terminals this is, 0 to 2, each with its own shell. count: how many the pane has.
@@ -20,6 +20,7 @@ const props = defineProps<{ tab: Tab; active: boolean; index: number; count: num
 const emit = defineEmits<{ add: [host: HostName, start: string]; close: [] }>();
 const call = <T = Record<string, unknown>,>(action: string, body: Record<string, unknown>): Promise<T> => postHost<T>(props.host, action, { tab: props.tab.id, term: props.index, cwd: props.start, ...body });
 const box = ref<HTMLElement>();
+const gutter = ref<HTMLElement>();
 const messageOf = (problem: unknown): string => (problem instanceof Error ? problem.message : String(problem));
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -118,6 +119,27 @@ term.onData((data) => {
   void flush();
 });
 term.onResize(({ cols, rows }) => void call("termResize", { cols, rows }).catch(() => undefined));
+
+// A dot in the 14px gutter left of the first row of each real line (none on wrapped continuations,
+// unused rows below the cursor, or the alternate screen), matching Monaco's line dots. Rows mirror
+// .xterm-rows' height string so sub-pixel DPR rounding stays aligned.
+function syncDots(): void {
+  const el = gutter.value;
+  if (!el) return;
+  const rowHeight = box.value?.querySelector<HTMLElement>(".xterm-rows > div")?.style.height ?? "";
+  const dots = lineDots(term.buffer.active, term.rows);
+  while (el.children.length < dots.length) el.appendChild(document.createElement("div"));
+  while (el.children.length > dots.length) el.lastChild!.remove();
+  for (let i = 0; i < dots.length; i++) {
+    const row = el.children[i] as HTMLElement;
+    if (row.style.height !== rowHeight) row.style.height = rowHeight;
+    row.classList.toggle("term-dot", dots[i]!);
+  }
+}
+term.onRender(syncDots);
+term.onScroll(syncDots);
+term.onResize(syncDots);
+term.buffer.onBufferChange(syncDots);
 
 // Timestamps in brown (STAMP, at the user's asking), as decorations, which leave the shell's colours alone. After each
 // write, the lines it can have changed (the screen's, from its top before the write, which a marker follows through
@@ -222,12 +244,14 @@ function zoom(event: WheelEvent): void {
   term.options.fontSize = Math.max(1, (term.options.fontSize ?? 14) + (event.deltaY < 0 ? 1 : -1));
   localStorage.setItem(FONT_KEY, String(term.options.fontSize));
   fit.fit();
+  syncDots();
 }
 
 const resized = new ResizeObserver(() => box.value?.clientWidth && fit.fit());
 onMounted(() => {
   term.open(box.value!);
   fit.fit();
+  syncDots();
   resized.observe(box.value!);
   term.focus();
   void follow();
@@ -244,7 +268,10 @@ onBeforeUnmount(() => {
 <template>
   <div class="term" @wheel.capture="zoom">
     <div class="term-head"><span class="term-cwd">{{ host }}: <span v-for="(part, at) in cwdParts" :key="at">{{ part }}</span></span><span class="term-bar"><button data-help="Term + button" aria-label="Add a terminal" :disabled="count >= 3" @click="emit('add', tab.host, tab.path)"><svg class="plus-icon" viewBox="2 2 12 12"><path d="M8 3v10M3 8h10" /></svg></button><button class="term-path" data-help="Term Path button" @click="showHost(host)">Path</button><input v-model="findText" class="tabs-input" :class="{ missed }" spellcheck="false" aria-label="Search the terminal's text, from the bottom up" data-help="Term search box" data-mode="Term search box" @input="missed = false" @keydown.enter.prevent="find" @keydown.esc.prevent="term.focus()" /><button data-help="Term Clr button" @click="clear">Clr</button><button data-help="Term Close button" @click="close">Close</button><span class="term-idle" title="Time since the shell's last output or key">{{ idle }}</span></span></div>
-    <div ref="box" class="term-box" data-help="terminal" data-mode="terminal"></div>
+    <div class="term-body" data-help="terminal" data-mode="terminal">
+      <div ref="gutter" class="term-gutter" aria-hidden="true" @mousedown.prevent="term.focus()"></div>
+      <div ref="box" class="term-box"></div>
+    </div>
     <FolderPicker ref="picker" :host="host" :project="tab" @pick="picked">
       <select :value="pickHost" :disabled="count >= 3" aria-label="Host" data-help="Term host" @change="showHost(($event.target as HTMLSelectElement).value as HostName)"><option v-for="(_, name) in HOSTS" :key="name">{{ name }}</option></select>
     </FolderPicker>
@@ -252,9 +279,9 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* The padding is the outer div's: the fit measures the inner one. */
+/* The padding is the outer div's: the fit measures .term-box alone. minmax(0, 1fr) keeps .xterm-screen's inline width from preventing shrinking and rewrapping. */
 /* The black line is above each terminal's header (at the user's asking). */
-.term { min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 6px; padding: 6px 0 0 10px; border-top: 1px solid #000; background: #f9f9f7; }
+.term { min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 6px; padding: 6px 0 0 10px; border-top: 1px solid #000; background: #f9f9f7; }
 /* One row while the folder fits left of the buttons, search box and time; else it goes below them, on a row
    of its own. wrap-reverse: the folder comes first, so the buttons' line, the second, is the upper one.
    In a column too narrow even for them, they wrap onto a second row of theirs, still above the folder's. */
@@ -272,5 +299,10 @@ onBeforeUnmount(() => {
 /* Each piece stays whole while it fits a line, so the folder wraps after a slash. */
 .term-cwd span { display: inline-block; max-width: 100%; }
 .term-idle { flex: none; margin: 0 10px 0 4px; font-variant-numeric: tabular-nums; }
-.term-box { min-height: 0; }
+/* Gutter left of the terminal for the line dots (same 14px width and 4px dot as monaco.css); the fit measures .term-box alone. */
+.term-body { min-height: 0; min-width: 0; display: grid; grid-template-columns: 14px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.term-gutter { overflow: hidden; user-select: none; }
+.term-gutter :deep(div) { position: relative; }
+.term-gutter :deep(.term-dot::after) { content: ""; position: absolute; left: 2px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: #000; }
+.term-box { min-height: 0; min-width: 0; overflow: hidden; }
 </style>
