@@ -510,7 +510,7 @@ Click: show the quota graphs (Claude's 5h and 7d, and under them the Google plan
 
 @Settings Models
 Click: show the models the CLI lists now (asked each time): name, description, max effort and context window in tokens (from the Models API). Under Claude's lines, the models this host's agy lists (Gemini's, and what else Antigravity offers), each with its highest effort and, once a turn has run on it, its window. The whole table is for reference: what a turn runs on is fixed by the footer's model button. A line above the table shows the CLI version on each host, in red (host name and version) for any host older than another, or showing ? because it didn't answer.
-Light red: something in it changed on any host since you last opened it (the models or a CLI version; checked once an hour). Clicking it asks all three hosts and clears the colour.
+Light red: something in it changed on any host since you last opened it (the models or a CLI version; checked once an hour). Clicking it asks all three hosts and clears the colour, and lists above the table what changed against what it last showed: CLI versions, models added or removed, and each changed field (old → new), each line starting with the hosts it was found on. The list stays, with the time it was found, until a later click finds another change.
 
 @Settings Update
 Click: ask for a new quota reading now.

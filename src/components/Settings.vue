@@ -8,7 +8,7 @@ import { HOSTS, type HostName, type Tab } from "../../shared/config.ts";
 import { geminiCreditSpend, olderCli, shortModel, type TokenEconomizerRepo, type TokenEconomizerSummary, type TokenEconomizerTotals } from "../../shared/types.ts";
 import { post, postHost } from "../api.ts";
 import { say } from "../say.ts";
-import { checkModels, modelsChanged, type ModelRow } from "../modelsWatch.ts";
+import { checkModels, modelsChanged, modelsChanges, type ModelRow } from "../modelsWatch.ts";
 
 // active: this is the tab on show; a tab out of sight stops asking the backend.
 const props = defineProps<{ tab: Tab; active: boolean }>();
@@ -822,6 +822,10 @@ onBeforeUnmount(() => {
     <div v-show="view === 'models'" class="models-view">
       <h2>Models By Value</h2>
       <div class="cli-versions"><span v-for="host in (Object.keys(HOSTS) as HostName[])" :key="host" :class="{ warn: olderHosts.includes(host) || cliVersions[host] === '?' }">{{ host }}: {{ cliVersions[host] ?? '…' }}</span></div>
+      <div v-if="modelsChanges" class="models-changes">
+        <h3>Changes found {{ new Date(modelsChanges.at).toLocaleString() }}</h3>
+        <div v-for="[hosts, change] in modelsChanges.lines" :key="hosts + change"><b>{{ hosts }}:</b> {{ change }}</div>
+      </div>
       <table>
         <thead><tr><th>Model</th><th>Descr</th><th>Effort</th><th>Tokens</th></tr></thead>
         <tbody><tr v-for="row in modelRows" :key="(row.agy ? 'agy ' : '') + row.model"><td>{{ row.agy ? row.model : shortModel(row.model) }}</td><td>{{ row.name }}</td><td>{{ row.effort }}</td><td>{{ row.tokens }}</td></tr></tbody>
@@ -910,6 +914,8 @@ onBeforeUnmount(() => {
 .settings .models-view .cli-versions { font-size: 14px; margin: 0 0 8px; }
 .settings .models-view .cli-versions span { margin-right: 16px; }
 .settings .models-view .cli-versions .warn { color: #c00; font-weight: 600; }
+.settings .models-view .models-changes { font-size: 14px; margin: 0 0 8px; }
+.settings .models-view .models-changes h3 { font-size: 14px; font-weight: 600; margin: 0 0 2px; }
 .settings .models-view table { border-collapse: collapse; margin-bottom: 8px; }
 .settings .models-view td, .settings .models-view th { padding: 3px 20px 3px 0; text-align: left; vertical-align: top; white-space: nowrap; }
 .settings .models-view th { font-weight: 600; }

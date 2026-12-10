@@ -5,6 +5,7 @@
 import { ref } from "vue";
 import { HOSTS, type HostName } from "../shared/config.ts";
 import { sortModels, type ModelList } from "../shared/types.ts";
+import { modelsDiff } from "./modelsDiff.ts";
 import { postHost } from "./api.ts";
 
 // agy: a row of agy's list (Gemini's models, and what else Antigravity offers), which goes under Claude's.
@@ -17,10 +18,13 @@ const KEY = "claude3.models";
 const HOUR = 3600e3;
 const hosts = Object.keys(HOSTS) as HostName[];
 // Per host, a string of what its pane would show: `seen` when the pane last opened, `latest` at the last check.
-type Saved = { at: number; seen: Partial<Record<HostName, string>>; latest: Partial<Record<HostName, string>> };
+// `changes`: what had changed when the pane last opened on a change (modelsDiff), kept, with when, until an open finds another.
+export type ModelsChanges = { at: number; lines: [string, string][] };
+type Saved = { at: number; seen: Partial<Record<HostName, string>>; latest: Partial<Record<HostName, string>>; changes?: ModelsChanges };
 const saved = (): Saved => JSON.parse(localStorage.getItem(KEY) ?? "null") ?? { at: 0, seen: {}, latest: {} };
 const differs = (s: Saved): boolean => hosts.some((host) => s.seen[host] !== s.latest[host]);
 export const modelsChanged = ref(differs(saved()));
+export const modelsChanges = ref<ModelsChanges | null>(saved().changes ?? null);
 
 async function loadHost(host: HostName): Promise<HostModels> {
   const [reply, version] = await Promise.all([
@@ -44,6 +48,7 @@ async function loadHost(host: HostName): Promise<HostModels> {
 export async function checkModels(opened = false): Promise<Record<HostName, HostModels | Error>> {
   const got = await Promise.all(hosts.map((host) => loadHost(host).catch((error) => (error instanceof Error ? error : new Error(String(error))))));
   const s = saved();
+  const seenBefore = { ...s.seen };
   s.at = Date.now();
   hosts.forEach((host, i) => {
     const m = got[i];
@@ -56,6 +61,16 @@ export async function checkModels(opened = false): Promise<Record<HostName, Host
     const before = s.seen[host] === undefined ? undefined : (JSON.parse(s.seen[host]!) as unknown[]).length;
     if (opened || before !== 2) s.seen[host] = s.latest[host];
   });
+  // What the pane last showed against the latest, for each host that lit the red (a host that didn't
+  // answer now still shows the hourly check's change). No copy, or one with aliases, has nothing to compare.
+  if (opened) {
+    const pairs = hosts.flatMap((host): [HostName, string, string][] => {
+      const [before, after] = [seenBefore[host], s.latest[host]];
+      return before && after && before !== after && (JSON.parse(before) as unknown[]).length === 2 ? [[host, before, after]] : [];
+    });
+    const lines = modelsDiff(pairs);
+    if (lines.length) s.changes = modelsChanges.value = { at: s.at, lines };
+  }
   localStorage.setItem(KEY, JSON.stringify(s));
   modelsChanged.value = differs(s);
   // Debug: what lit the red, per host (seen = what the pane last showed, latest = this check).

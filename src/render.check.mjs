@@ -5,6 +5,7 @@ import { AUTH_FAILED, autoModel, awaitingPlan, compactLimit, defaultContextWindo
 import { extraBlankLines, headingEnter, joinLines } from "./blankLines.ts";
 import { cropRect } from "./cropRect.ts";
 import { modifiedLine } from "./diffLine.ts";
+import { modelsDiff } from "./modelsDiff.ts";
 import { overPace } from "./overPace.ts";
 import { keepOpen } from "./keepOpen.ts";
 import { MessageHistory } from "./messageHistory.ts";
@@ -566,6 +567,20 @@ assert.equal(modelScopedWindow(undefined).pct, null);
     sortModels(Object.keys(resolved).reverse(), resolved).map(shortModel).join(" "),
     "haiku-4-5 haiku sonnet-4-6 sonnet-5 sonnet opus-4-6 opus-4-7 opus-4-8 opus-5 opus fable-5 fable-5-1 fable",
   );
+  // The Models pane's changes: version, added, removed, a changed field (shown or not), agy rows apart, a change on two hosts on one line.
+  const row = (model, extra = {}) => ({ model, id: model, name: model, effort: "xhigh", tokens: "1M", ...extra });
+  const copy = (version, rows) => JSON.stringify([version, rows]);
+  const old = copy("2.1.340", [row("claude-opus-5-5"), row("claude-sonnet-5-5"), row("gemini-4-neon", { id: "", agy: true })]);
+  const now = copy("2.1.341", [row("claude-opus-5-5", { tokens: "2M", id: "x" }), row("claude-fable-5-2"), row("gemini-4-neon", { id: "", agy: true, effort: "high" })]);
+  assert.deepEqual(modelsDiff([["wsl", old, now], ["win", copy("2.1.340", [row("claude-sonnet-5-5")]), copy("2.1.340", [])]]), [
+    ["wsl", "CLI 2.1.340 → 2.1.341"],
+    ["wsl", "opus-5-5: id claude-opus-5-5 → x, tokens 1M → 2M"],
+    ["wsl", "added fable-5-2 (claude-fable-5-2, xhigh, 1M)"],
+    ["wsl", "gemini-4-neon (agy): effort xhigh → high"],
+    ["wsl, win", "removed sonnet-5-5 (claude-sonnet-5-5, xhigh, 1M)"],
+  ]);
+  assert.deepEqual(modelsDiff([["srv", copy("1", [row("a"), row("b")]), copy("1", [row("b"), row("a")])]]), [["srv", "order changed"]]);
+  assert.deepEqual(modelsDiff([["srv", old, old]]), []);
 }
 
 // The Term pane's search: from the bottom up, case ignored, each next hit ending before the last, a wrapped line read as one.
