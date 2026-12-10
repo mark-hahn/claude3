@@ -61,7 +61,7 @@ import * as os from "os";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import { FIRST_TABS, HOSTS, ORIGINS, STATS_URL, type HostName, type Tab } from "../shared/config.ts";
-import { ANSWER_MARK, AUTH_FAILED, awaitingPlan, CLI_MISSING, DEFAULT_CONTEXT_WINDOW, fileNote, imageNote, isGemini, modelChoice, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type RunningStatus, type ServerEvent, type StreamEvent } from "../shared/types.ts";
+import { ANSWER_MARK, AUTH_FAILED, awaitingPlan, CLI_MISSING, DEFAULT_CONTEXT_WINDOW, fileNote, imageNote, isGemini, modelChoice, NEW_SESSION_MODEL, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type RunningStatus, type ServerEvent, type StreamEvent } from "../shared/types.ts";
 import { agyModels, AgyRunner, AgyUnavailable, agyUsage, handoff } from "./agy.ts";
 import { captureScreen, PNG_DATA_URI } from "./capture.ts";
 import { childEnv, ClaudeCliRunner, copySessionTranscript, pruneCliDebug, setCliLog, swapSessionTranscripts, transcriptPath, truncateSessionTranscript, type RunLimits } from "./claudeCli.ts";
@@ -386,7 +386,7 @@ async function submitPrompt(project: Project, body: Record<string, unknown>): Pr
   let session = project.sessions.find((entry) => entry.id === body.sessionId);
   if (!session) {
     // The pane's draft (no card picked): the session exists from its first prompt on.
-    session = { id: randomUUID(), name: firstWords(prompt), createdAt: Date.now(), updatedAt: Date.now(), trashed: false, turns: [] };
+    session = { id: randomUUID(), name: firstWords(prompt), createdAt: Date.now(), updatedAt: Date.now(), trashed: false, turns: [], model: NEW_SESSION_MODEL };
     project.sessions.unshift(session);
   }
   if (!session.turns.length && !session.name) {
@@ -557,7 +557,9 @@ async function runTurn(project: Project, session: ClaudeSession, prompt: string,
       model,
       effort,
       contextWindow: turn.contextWindow,
-      compactWindow: null,
+      // Claude Code 2.1.334 cut its default ("auto") window to about 400K on 1M models; the user wants each
+      // model's full window back (2026-12-09), which is also what the footer's context stat counts toward.
+      compactWindow: turn.contextWindow,
       workspacePath,
       hasPriorTurns: !wasFirstPrompt,
       priorContextTokens: priorContext,
@@ -682,7 +684,7 @@ async function ctxTable(project: Project, session: ClaudeSession): Promise<unkno
       workspacePath: project.tab.path,
       model,
       contextWindow: windows[model] ?? DEFAULT_CONTEXT_WINDOW,
-      compactWindow: null,
+      compactWindow: windows[model] ?? DEFAULT_CONTEXT_WINDOW,
       permissionMode: LIMITS.permissionMode,
       advisor,
     });
@@ -700,7 +702,7 @@ function discardEmpty(project: Project, keep: string[]): void {
 }
 
 function addSession(project: Project): ClaudeSession {
-  const session: ClaudeSession = { id: randomUUID(), name: "", createdAt: Date.now(), updatedAt: Date.now(), trashed: false, turns: [] };
+  const session: ClaudeSession = { id: randomUUID(), name: "", createdAt: Date.now(), updatedAt: Date.now(), trashed: false, turns: [], model: NEW_SESSION_MODEL };
   project.sessions.unshift(session);
   save(project);
   sendSession(project, session);

@@ -161,6 +161,8 @@ export function sortModels(values: string[], ids: Record<string, string>): strin
 // "neon" is Google's Gemini 4 Neon, run by the Antigravity CLI (server/agy.ts), not by Claude Code.
 export const TURN_MODELS = ["sonnet", "opus", "medium", "fable", "neon"] as const;
 export type TurnModel = (typeof TURN_MODELS)[number];
+// What a new session starts on (the user, 2026-12-09); a session with no model stored, every older one, is O.
+export const NEW_SESSION_MODEL: TurnModel = "neon";
 // ponytail: the one Gemini model, hardwired like Claude's three; agy's id for a run is this plus "-<effort>".
 export const NEON = "gemini-4-neon";
 // A turn's model says which CLI ran it.
@@ -172,7 +174,7 @@ export const isGemini = (model: string): boolean => model.startsWith("gemini-");
 // each to its family's newest as that CLI build knows it (5.5, 5.5 and 5.2 on 2.1.325): an old CLI means
 // old models. srv ran fable as 5.1 until 2026-11-29, from a stale 2.1.319 in ~/.local/bin (see the
 // architecture note's gotchas).
-//   S: Sonnet xhigh, Fable advisor    O (the default): Opus xhigh, Fable advisor
+//   S: Sonnet xhigh, Fable advisor    O (no model stored): Opus xhigh, Fable advisor
 //   M: Fable medium, no advisor       F: Fable xhigh, no advisor
 // An advisor takes a model only: neither the CLI nor the API has an effort for it.
 // Max is never used: it cost 2.3x xhigh for no better result.
