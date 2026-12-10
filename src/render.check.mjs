@@ -31,6 +31,13 @@ import * as path from "node:path";
   assert.equal(quotaSpend(use(100), now), "$3.50");
   assert.equal(quotaSpend({ ...use(100), spentUsd: null }, now), "$0.00");
   assert.equal(quotaSpend(use(100, now / 1000 - 1), now), null, "reset since the reading");
+  // Neon's windows warn from 95% too, but have no spend of their own.
+  const neon = (pct, resetsAt = now / 1000 + 60) => ({ ...use(10), gemini: [{ pct: 5, resetsAt }, { pct, resetsAt }] });
+  assert.equal(quotaSpend(neon(94.9), now), null);
+  assert.equal(quotaSpend(neon(95), now), "$0.00");
+  assert.equal(quotaSpend(neon(100), now), "$0.00");
+  assert.equal(quotaSpend(neon(100, now / 1000 - 1), now), null, "Neon reset since the reading");
+  assert.equal(quotaSpend({ ...use(100), gemini: [{ pct: 96, resetsAt: null }] }, now), "$3.50");
 }
 
 // The sidebar's red $: a window above its pace line at the reading's time, a reset window ignored.
@@ -45,6 +52,13 @@ import * as path from "node:path";
   assert.equal(overPace(use(51), now + 3 * hour * 1000), false, "reset since the reading");
   assert.equal(overPace(use(0, null, 51), now), true, "Fable takes the 7d reset when it has none");
   assert.equal(overPace({ ...use(51), windows: [{ pct: null, resetsAt: now / 1000 + hour }] }, now), false);
+  // Neon's 5h and 7d, the same way: 7d window half gone at the reading.
+  const neon = (fivePct, sevenPct) => ({ ...use(0), gemini: [{ pct: fivePct, resetsAt: now / 1000 + 2.5 * hour }, { pct: sevenPct, resetsAt: now / 1000 + 84 * hour }] });
+  assert.equal(overPace(neon(50, 50), now), false, "Neon on the line");
+  assert.equal(overPace(neon(51, 0), now), true, "Neon 5h");
+  assert.equal(overPace(neon(0, 51), now), true, "Neon 7d");
+  assert.equal(overPace(neon(51, 51), now + 85 * hour * 1000), false, "Neon reset since the reading");
+  assert.equal(overPace({ ...neon(0, 0), gemini: [{ pct: null, resetsAt: null }] }, now), false);
 }
 
 // Always a session open: Clean lands before the card is made, a burst of events makes one card,

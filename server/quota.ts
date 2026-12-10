@@ -38,7 +38,7 @@ export interface QuotaState {
   subscription: string | null;
   credits: { enabled: boolean; spentUsd: number | null; limitUsd: number | null } | null;
   windows: QuotaWindowState[];
-  // Kept out of windows: those feed the footers' spend warning and the pace check, which are Claude's.
+  // Kept out of windows, which hold Claude's in a fixed order; sendQuota sends its two windows to the page beside them.
   gemini?: GeminiUse | null;
   error: string | null;
   pausedUntil: number | null;

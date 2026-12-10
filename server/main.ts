@@ -333,7 +333,8 @@ async function sendQuota(state?: QuotaState): Promise<void> {
       setAuthNeeded(true);
     }
     if (state.at) {
-      broadcast({ type: "quota", use: { at: state.at, windows: state.windows.map(({ pct, resetsAt }) => ({ pct, resetsAt })), spentUsd: state.credits?.spentUsd ?? null } });
+      const gemini = state.gemini ? [{ pct: state.gemini.g5_pct, resetsAt: state.gemini.g5_resets }, { pct: state.gemini.g7_pct, resetsAt: state.gemini.g7_resets }] : [];
+      broadcast({ type: "quota", use: { at: state.at, windows: state.windows.map(({ pct, resetsAt }) => ({ pct, resetsAt })), spentUsd: state.credits?.spentUsd ?? null, gemini } });
     }
   } catch (error) {
     log(`Quota for the footer failed: ${errorText(error)}`);

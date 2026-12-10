@@ -16,6 +16,7 @@ const update = (body) => out({ method: "session/update", params: { update: body 
 const said = (text) => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
 const asked = {};
 let promptId = null;
+let refused = false;
 require("readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const m = JSON.parse(line);
   if (m.method === "initialize") out({ id: m.id, result: { protocolVersion: 1 } });
@@ -24,6 +25,7 @@ require("readline").createInterface({ input: process.stdin }).on("line", (line) 
   else if (m.method === "session/new" && process.env.FAKE_SIGNED_OUT) out({ id: m.id, error: { code: -32000, message: "Authentication required" } });
   else if (m.method === "session/new") { asked.append = !!m.params._meta.antigravity.systemPrompt.append; out({ id: m.id, result: { sessionId: "s1" } }); }
   else if (m.method === "session/fork") out({ id: m.id, result: { sessionId: m.params.sessionId + "-fork" } });
+  else if (m.method === "session/set_model" && process.env.FAKE_SLOW_MODELS && !refused) { refused = true; out({ id: m.id, error: { code: -32603, message: "Unknown model ID: " + m.params.modelId } }); }
   else if (m.method === "session/set_model") { asked.model = m.params.modelId; said("setup noise"); out({ id: m.id, result: {} }); }
   else if (m.method === "session/set_mode") { asked.mode = m.params.modeId; out({ id: m.id, result: {} }); }
   else if (m.method === "session/prompt") {
@@ -98,6 +100,10 @@ const turn = (extra) => {
 }
 {
   // Signed out: nothing ran, and the error is the kind main.ts hands the prompt back on.
+  // A model refused as unknown is asked for again.
+  process.env.FAKE_SLOW_MODELS = "1";
+  assert.match((await turn({}).run).answer, /"model":"gemini-4-neon-xhigh"/);
+  delete process.env.FAKE_SLOW_MODELS;
   process.env.FAKE_SIGNED_OUT = "1";
   await assert.rejects(turn({}).run, AgyUnavailable);
   delete process.env.FAKE_SIGNED_OUT;

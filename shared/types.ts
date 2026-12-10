@@ -265,18 +265,21 @@ export type StreamEvent = { type: "projects"; tabs: Tab[] } | { type: "auth"; ne
 
 // The account's plan use from the backend's newest reading (one account behind every host): each
 // window's (5h, 7d, Fable) percent and reset in epoch seconds, and the month's extra-usage spend.
+// gemini: the Google plan's Neon windows (5h, 7d) the same way; missing from a backend older than it.
 export interface QuotaUse {
   at: number;
   windows: { pct: number | null; resetsAt: number | null }[];
   spentUsd: number | null;
+  gemini?: { pct: number | null; resetsAt: number | null }[];
 }
 
 // The footer's red spend in place of the ponytail stat: $0.00 once a window not yet reset is at 95%,
-// where extra usage (real dollars) is next; past 100% the month's extra-usage spend. Null below 95%.
+// Claude's or Neon's, where extra usage (real dollars) is next; past 100% of a Claude window the
+// month's extra-usage spend. Null below 95%.
 export function quotaSpend(use: QuotaUse | null, nowMs: number): string | null {
-  const live = (use?.windows ?? []).filter((window) => window.resetsAt === null || window.resetsAt * 1000 > nowMs);
-  const pct = Math.max(0, ...live.map((window) => window.pct ?? 0));
-  return pct < 95 ? null : "$" + (pct >= 100 ? use!.spentUsd ?? 0 : 0).toFixed(2);
+  const top = (windows: QuotaUse["windows"] = []): number => Math.max(0, ...windows.filter((window) => window.resetsAt === null || window.resetsAt * 1000 > nowMs).map((window) => window.pct ?? 0));
+  const claude = top(use?.windows);
+  return Math.max(claude, top(use?.gemini)) < 95 ? null : "$" + (claude >= 100 ? use!.spentUsd ?? 0 : 0).toFixed(2);
 }
 
 // One line of the Files tree.

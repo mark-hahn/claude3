@@ -123,8 +123,8 @@ Click a folder: list it. Click a file (only when picking a file): pick it.
 Click: move every session to the trash. Off while a session is running.
 
 @over pace dollar
-The red $ left of Files. Shown when the 5h, 7d or Fable use is above its pace line, the dashed diagonal in the Settings
-graphs. Checked at every new quota reading (about every 5 minutes, and at the end of every turn);
+The red $ left of Files. Shown when the 5h, 7d or Fable use, or Neon's 5h or 7d use, is above its pace line, the dashed
+diagonal in the Settings graphs. Checked at every new quota reading (about every 5 minutes, and at the end of every turn);
 it takes none of its own.
 
 @Trash button

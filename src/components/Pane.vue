@@ -1715,7 +1715,7 @@ onBeforeUnmount(() => {
             {{ Math.round((contextUsed || 0) / 1000) }}/{{ inK(compactAt) }}
           </div>
           <div v-if="stats.graftSaved > 0.25" class="status" title="What graft has saved this session">${{ stats.graftSaved.toFixed(2) }}</div>
-          <div v-if="stats.spend" class="status spend" title="A plan window (5h, 7d or Fable) is at 95%: past 100% extra usage costs real dollars, and this shows the month's extra-usage spend">{{ stats.spend }}</div>
+          <div v-if="stats.spend" class="status spend" title="A plan window (Claude's 5h, 7d or Fable, or Neon's 5h or 7d) is at 95%: past 100% extra usage costs real dollars, and this shows the month's Claude extra-usage spend">{{ stats.spend }}</div>
           <div v-else-if="stats.pony === 0 || ceilings === 0" class="status" title="Ponytail skips this session : ponytail comments in the project">{{ stats.pony }}:{{ ceilings }}</div>
           <div class="status" title="Time since anything new showed in the pane">{{ stats.quiet }}</div>
           <div class="status" title="Time spent responding in this session">{{ stats.duration }}</div>

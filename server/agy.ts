@@ -312,9 +312,11 @@ export class AgyRunner {
       await acp.call("initialize", { protocolVersion: 1, clientCapabilities: {} }, SETUP_MS);
       const session = { cwd: options.workspacePath, mcpServers: [] };
       let agyId = options.agyId;
+      // The models agy said it has, for the log when it refuses one.
+      let offered: unknown = null;
       if (agyId) {
         try {
-          await acp.call("session/resume", { ...session, sessionId: agyId }, SETUP_MS);
+          offered = recordOf((await acp.call("session/resume", { ...session, sessionId: agyId }, SETUP_MS)).models)?.availableModels;
         } catch (error) {
           if (error instanceof AgyUnavailable) throw error;
           this.log(`agy could not reopen conversation ${agyId} (${errorText(error)}); starting a new one.`);
@@ -323,11 +325,25 @@ export class AgyRunner {
         }
       }
       if (!agyId) {
-        agyId = stringOf((await acp.call("session/new", { ...session, _meta: { antigravity: { systemPrompt: { append: SYSTEM_PROMPT } } } }, SETUP_MS)).sessionId);
+        const made = await acp.call("session/new", { ...session, _meta: { antigravity: { systemPrompt: { append: SYSTEM_PROMPT } } } }, SETUP_MS);
+        agyId = stringOf(made.sessionId);
+        offered = recordOf(made.models)?.availableModels;
         if (!agyId) throw new Error("agy started a conversation but gave no id for it.");
         options.onSession(agyId);
       }
-      await acp.call("session/set_model", { sessionId: agyId, modelId: options.modelId }, SETUP_MS);
+      // Once (agy 1.5.27, 2026-12-09) agy refused the model as unknown in a fresh process, and took it
+      // in the next. ponytail: a guess that agy hadn't fetched its model list yet; 5 tries a second
+      // apart, then the error. The log keeps what agy offered, to tell if the guess is wrong.
+      for (let tries = 1; ; tries += 1) {
+        try {
+          await acp.call("session/set_model", { sessionId: agyId, modelId: options.modelId }, SETUP_MS);
+          break;
+        } catch (error) {
+          if (tries === 5 || !/unknown model/i.test(errorText(error))) throw error;
+          this.log(`agy refused model ${options.modelId} (try ${tries}): ${errorText(error)}; it offered ${JSON.stringify(offered ?? null).slice(0, 600)}`);
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      }
       status.modelId = options.modelId;
       await acp.call("session/set_mode", { sessionId: agyId, modeId: options.planning ? "plan" : "default" }, SETUP_MS);
       if (running.stopped) return;
