@@ -28,7 +28,7 @@ const EXIT_GRACE_MS = 5000;
 // spawns a detached copy with DETACHED_PROCESS and no CREATE_NO_WINDOW, which flashes a Windows
 // Terminal window on Windows 11. Backends run `agy update` in-process instead (main.ts updateCli).
 export function agyEnv(): NodeJS.ProcessEnv {
-  const env = { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: "true" };
+  const env: NodeJS.ProcessEnv = { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: "true" };
   const pathKey = Object.keys(env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
   const winBin = process.platform === "win32" ? [path.join(env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local"), "agy", "bin")] : [];
   env[pathKey] = [path.join(os.homedir(), ".local", "bin"), ...winBin, env[pathKey]].filter(Boolean).join(path.delimiter);

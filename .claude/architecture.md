@@ -123,12 +123,9 @@ Backends:
   and for a tab the host doesn't have. A Files tree or a terminal can be on another host than its
   tab (`treeHost`, roots kept as `<host>:<path>`). The Windows clipboard is on the laptop, so a
   srv tree asks wsl's backend (`clipHost`).
-- Every CLI call goes through `childEnv`, which puts `~/.local/bin` first on PATH. Each host has
-  only the native install there; an npm global one left no `claude` while it updated, or after a
-  cut-off update. `-p` runs never update it, so backends run `claude update`. Every `agy` call goes
-  through `agyEnv`, which sets `AGY_CLI_DISABLE_AUTO_UPDATE="true"` (must be `"true"`, not `"1"`):
-  agy's 15-minute background updater spawns detached without `CREATE_NO_WINDOW` and flashes Windows
-  Terminal on Windows 11, so backends run `agy update` in-process alongside `claude update` instead.
+- `childEnv` puts `~/.local/bin` first (native install only; npm global left no `claude` mid-update).
+  `-p` never updates `claude`, and `agyEnv` sets `AGY_CLI_DISABLE_AUTO_UPDATE="true"` (agy's detached
+  updater flashes Windows Terminal), so backends run `claude update` and `agy update`.
 - Every backend git call sets `GIT_OPTIONAL_LOCKS=0`, so status polling never holds the index lock
   against a real `git add`. A project can be below its repo's top: status paths are from the top,
   so pathspecs are `:(top,literal)`.
