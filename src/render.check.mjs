@@ -81,6 +81,7 @@ import * as path from "node:path";
   assert.equal(overPace(neon(0, 51), now), true, "Neon 7d");
   assert.equal(overPace(neon(51, 51), now + 85 * hour * 1000), false, "Neon reset since the reading");
   assert.equal(overPace({ ...neon(0, 0), gemini: [{ pct: null, resetsAt: null }] }, now), false);
+  assert.equal(overPace({ ...neon(0, 0), gemini: [{ pct: 0, resetsAt: now / 1000 + 5 * hour + 2 }] }, now), false, "idle Neon 5h resetting just over 5h out");
 
   // A new session's model: N when Gemini's worse window is further under pace than Claude's worse one, else O.
   // use(x) puts Claude at x - 50 (its 7d at -50), neon(a, b) puts Gemini's windows at a - 50 and b - 50.

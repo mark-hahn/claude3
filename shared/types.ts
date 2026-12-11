@@ -320,10 +320,12 @@ const GEMINI_LENGTHS = [5 * HOUR_MS, 7 * 24 * HOUR_MS];
 // Each window's score: its use in the reading minus the Settings graphs' pace line, the diagonal from 0% at
 // the window's start to 100% at its reset, at the reading's time. Above 0 is over pace. Null where the
 // reading has no percent or no reset; 0 for a window past its reset, which has started over. Fable's
-// missing reset falls back to the 7d one, as the graph does.
+// missing reset falls back to the 7d one, as the graph does. The line starts at 0%: an idle Neon 5h
+// window reports its reset a second or two more than 5h out, which put the line just under 0% and
+// an unused window over pace.
 export function paceScores(use: QuotaUse, nowMs: number): { claude: (number | null)[]; gemini: (number | null)[] } {
   const score = (pct: number | null, length: number | undefined, resetsAt: number | null): number | null =>
-    length === undefined || pct === null || resetsAt === null ? null : resetsAt * 1000 <= nowMs ? 0 : pct - (100 * (use.at - (resetsAt * 1000 - length))) / length;
+    length === undefined || pct === null || resetsAt === null ? null : resetsAt * 1000 <= nowMs ? 0 : pct - (100 * Math.max(0, use.at - (resetsAt * 1000 - length))) / length;
   return {
     claude: use.windows.map((window, index) => score(window.pct, CLAUDE_LENGTHS[index], window.resetsAt ?? (index === 2 ? use.windows[1]?.resetsAt ?? null : null))),
     gemini: (use.gemini ?? []).map((window, index) => score(window.pct, GEMINI_LENGTHS[index], window.resetsAt)),
