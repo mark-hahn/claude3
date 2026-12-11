@@ -70,6 +70,40 @@ Ctrl-click: the same for the global Snips, shared with claude2 and every project
 Click: open or close the Settings pane (quotas, models).
 Light red: the models list or a CLI version on a host changed since the Models tab last showed it (checked once an hour). Opening the Models tab clears it.
 
+@Rules button
+Click: open or close the Rules pane, the list of every rule the AI follows on the three hosts.
+
+@Rules add button
+Click: add an empty rule at the end of the list and put the cursor in it. It is scoped as the filters are set, or to this tab's project when no host or project is picked. A new rule is not reviewed.
+
+@Rules apply button
+Click: have every host write its generated rule files from the rules ticked Reviewed, then list what each host wrote, removed or warned about. A rule not reviewed is never written.
+
+@Rules filters
+Host, project and level pick the rules on show. A project shows every rule it is under, those of its whole host included.
+Not reviewed: only the rules not yet ticked Reviewed.
+Find: only the rules with this text in the rule, its why or its source.
+A rule you change stays on show until a filter changes.
+
+@Rule level
+The rule's level. Never, Ask first, Do then tell, Do without asking and Always say whether the AI may do the thing. How the work is done is for a rule about the work itself. The colour of the rule's left edge follows the level. Saved when changed.
+
+@Rule reviewed
+Ticked: you have checked this rule and its level. Apply writes only reviewed rules to the generated rule files. Saved when changed.
+
+@Rule scope
+The hosts and projects the rule covers.
+Click: open or close the boxes that change them. Tick hosts for every project on them (none ticked is all three), or tick projects for those alone. Saved as you tick.
+
+@Rule delete button
+Click: delete the rule from the catalogue, after asking.
+
+@Rule text
+The rule, as the AI reads it. Saved when you leave the box.
+
+@Rule why
+The reason for the rule, written after it in the generated file. Saved when you leave the box.
+
 @Tabs host
 Pick the host the new project is on; Path then picks a folder there.
 

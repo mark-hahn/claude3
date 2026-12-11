@@ -45,6 +45,27 @@ async function main() {
   assert.equal((await call("POST", "/snips/wsl%3Aa", { text: 1 })).error, "expected { text: string }");
   assert.equal((await call("GET", "/stats")).error, "not found", "claude2's own endpoints are gone");
 
+  assert.deepEqual(await call("GET", "/rules"), { rules: [], version: 0 }, "no catalogue yet reads as an empty one");
+  const added = (await call("POST", "/rules", { rule: { id: "mine", text: "never commit", level: "ask", hosts: ["srv", "wsl"], projects: ["wsl:a", "wsl:a"], extra: 1 } })).rule;
+  assert.notEqual(added.id, "mine", "a new rule gets its id here");
+  assert.deepEqual({ ...added, id: "", date: "" }, { id: "", text: "never commit", level: "ask", hosts: ["wsl", "srv"], projects: ["wsl:a"], why: "", source: "", reviewed: false, by: "", date: "" }, "stored whole, hosts in order, nothing extra");
+  assert.match(added.date, /^\d{4}-\d{2}-\d{2}$/);
+  await call("POST", "/rules", { rule: { text: "second", level: "design" } });
+  const changed = await call("POST", "/rules", { rule: { ...added, level: "never", reviewed: true } });
+  assert.equal(changed.rule.id, added.id);
+  let listed = await call("GET", "/rules");
+  assert.deepEqual(listed.rules.map((rule) => [rule.text, rule.level, rule.reviewed]), [["never commit", "never", true], ["second", "design", false]], "a change keeps the rule's place");
+  assert.equal(listed.version, changed.version);
+  assert.match((await call("POST", "/rules", { rule: { text: "x", level: "maybe" } })).error, /level is one of/);
+  assert.match((await call("POST", "/rules", { rule: { text: "x", level: "ask", hosts: ["mars"] } })).error, /hosts are a list of/);
+  assert.match((await call("POST", "/rules", { rule: { text: "x", level: "ask", projects: ["tv"] } })).error, /projects are a list of/);
+  assert.equal((await call("DELETE", "/rules/nope")).error, "no rule of that id");
+  await call("DELETE", `/rules/${added.id}`);
+  listed = await call("GET", "/rules");
+  assert.deepEqual(listed.rules.map((rule) => rule.text), ["second"]);
+  assert.equal(fs.readFileSync(path.join(dir, "rules.jsonl"), "utf8").trim().split("\n").length, 1, "one line per rule");
+  assert.deepEqual(fs.readFileSync(path.join(dir, "rules-history.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line).op), ["add", "add", "update", "delete"], "every change is kept");
+
   const claim = () => call("POST", "/quota/claim");
   assert.equal((await claim()).poll, true, "an idle fleet lets the first asker poll");
   assert.equal((await claim()).poll, false, "a claim in flight blocks every other backend");

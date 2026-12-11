@@ -465,3 +465,31 @@ export interface TokenEconomizerSummary {
   totals: TokenEconomizerTotals;
   repos: TokenEconomizerRepo[];
 }
+
+// A rule the AI follows: one line of the catalogue (claude-stats' rules.jsonl). The Rules pane edits
+// them, and each backend writes its host's generated rule files from them (server/rules.ts).
+// "design" is a rule about how the work is done; the rest say whether a thing may be done.
+export const RULE_LEVELS = ["never", "ask", "tell", "silent", "always", "design"] as const;
+export type RuleLevel = (typeof RULE_LEVELS)[number];
+// Each level's heading in a generated file, and its name in the pane.
+export const RULE_LEVEL_NAMES: Record<RuleLevel, string> = { never: "Never", ask: "Ask first", tell: "Do, then tell", silent: "Do without asking", always: "Always", design: "How the work is done" };
+export interface Rule {
+  // Given by claude-stats when the rule is added.
+  id: string;
+  // The rule, as the AI reads it.
+  text: string;
+  level: RuleLevel;
+  // The hosts it covers, every project on them; empty is all three. Only read when projects is empty.
+  hosts: HostName[];
+  // "<host>:<project id>" of each project it covers; empty is every project on hosts.
+  projects: string[];
+  why: string;
+  // Where it came from: "<host>:<file>:<line>", or who added it.
+  source: string;
+  // Only a reviewed rule is written to the generated files.
+  reviewed: boolean;
+  // Who added it: user, claude or gemini.
+  by: string;
+  // YYYY-MM-DD it was added or last changed, set by claude-stats.
+  date: string;
+}

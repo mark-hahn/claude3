@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // claude-stats: what claude3's backends on the three hosts share, kept in one place: the account's
-// quota history and the lease on reading it, the Snips' text (the global one and each project's), and two spend figures for the Quotas
+// quota history and the lease on reading it, the Snips' text (the global one and each project's), the rules catalogue, and two spend figures for the Quotas
 // pane. Runs on hahnca.com under pm2 as "claude-stats" (port 7313, data in
 // ~/.claude-stats/data.json); `./deploy stats` puts it there. It began as claude2's claude2-stats,
 // cut down to what claude3 calls, and shares nothing with it: its own port, process and data.
@@ -15,6 +15,9 @@
 //   POST /snips  body: { text }          -> replace it
 //   GET/POST /snips/<key>                -> the same for one project's Snips (key: "<host>:<project id>", URL-encoded); an old server has no such path and answers 404
 //   GET  /speechmatics/<YYYY-MM>[?rescan=1] -> { usd, hrs, at?, error? } : the tv project's Speechmatics spend
+//   GET  /rules                          -> { rules, version } : the rules catalogue (shared/types.ts Rule); version changes with every change
+//   POST /rules  body: { rule }          -> { rule, version } : change the rule of that id, or add it under a new id
+//   DELETE /rules/<id>                   -> { version }
 //
 // The quota block is the account's one reading history. Anthropic's usage endpoint rate-limits
 // per account, not per machine, so with a pane open on three hosts the fleet would spend its
@@ -125,6 +128,64 @@ function mergeQuota(body) {
       addReadingRow(quota, body.state, readAt);
     }
   }
+}
+
+// The rules catalogue: every rule the AI follows on the three hosts, one JSON object per line of
+// rules.jsonl beside data.json, in the order the pane lists them. Read from the file on every
+// request, so a file put there by hand is served as it is; every change is also appended to
+// rules-history.jsonl, which nothing reads: it is the way back from a wrong edit. The levels and
+// hosts are shared/types.ts's and shared/config.ts's, copied, as this server imports nothing.
+const rulesPath = path.join(dataDir, "rules.jsonl");
+const ruleLevels = ["never", "ask", "tell", "silent", "always", "design"];
+const ruleHosts = ["wsl", "win", "srv"];
+function readRules() {
+  try {
+    return fs.readFileSync(rulesPath, "utf8").split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line));
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw new Error(`${rulesPath} can't be read: ${error.message}`);
+  }
+}
+function rulesVersion() {
+  try {
+    return fs.statSync(rulesPath).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+function writeRules(rules, op, rule) {
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(rulesPath + ".tmp", rules.map((kept) => JSON.stringify(kept) + "\n").join(""));
+  fs.renameSync(rulesPath + ".tmp", rulesPath);
+  fs.appendFileSync(path.join(dataDir, "rules-history.jsonl"), JSON.stringify({ at: new Date().toISOString(), op, rule }) + "\n");
+}
+// The rule as it is stored, or an Error naming what is wrong with it.
+function cleanRule(sent) {
+  if (!sent || typeof sent !== "object") throw new Error("expected { rule }");
+  const text = (value, name, limit) => {
+    if (value === undefined) return "";
+    if (typeof value !== "string" || value.length > limit) throw new Error(`a rule's ${name} is text of at most ${limit} characters`);
+    return value;
+  };
+  if (!ruleLevels.includes(sent.level)) throw new Error(`a rule's level is one of: ${ruleLevels.join(", ")}`);
+  const hosts = sent.hosts ?? [];
+  if (!Array.isArray(hosts) || hosts.some((host) => !ruleHosts.includes(host))) throw new Error(`a rule's hosts are a list of: ${ruleHosts.join(", ")}`);
+  const projects = sent.projects ?? [];
+  if (!Array.isArray(projects) || projects.some((key) => typeof key !== "string" || !ruleHosts.includes(key.split(":")[0]) || key.length > 200 || !key.split(":")[1])) {
+    throw new Error('a rule\'s projects are a list of "<host>:<project id>"');
+  }
+  return {
+    id: text(sent.id, "id", 40),
+    text: text(sent.text, "text", 4000),
+    level: sent.level,
+    hosts: ruleHosts.filter((host) => hosts.includes(host)),
+    projects: [...new Set(projects)],
+    why: text(sent.why, "why", 2000),
+    source: text(sent.source, "source", 500),
+    reviewed: sent.reviewed === true,
+    by: text(sent.by, "by", 40),
+    date: new Date().toLocaleDateString("en-CA"),
+  };
 }
 
 function readBody(request, limit = 2 * 1024 * 1024) {
@@ -265,6 +326,32 @@ async function handle(request, response) {
     }
     save();
     return json(200, { ok: true });
+  }
+  if (request.method === "GET" && url.pathname === "/rules") {
+    return json(200, { rules: readRules(), version: rulesVersion() });
+  }
+  if (request.method === "POST" && url.pathname === "/rules") {
+    const rule = cleanRule(JSON.parse((await readBody(request)) || "{}").rule);
+    const rules = readRules();
+    const at = rule.id ? rules.findIndex((kept) => kept.id === rule.id) : -1;
+    if (at < 0) {
+      // A new rule, whatever id it came with: ids are given here, so two pages can't pick the same one.
+      do rule.id = crypto.randomUUID().slice(0, 8);
+      while (rules.some((kept) => kept.id === rule.id));
+      rules.push(rule);
+    } else {
+      rules[at] = rule;
+    }
+    writeRules(rules, at < 0 ? "add" : "update", rule);
+    return json(200, { rule, version: rulesVersion() });
+  }
+  if (request.method === "DELETE" && parts[0] === "rules" && parts.length === 2) {
+    const rules = readRules();
+    const at = rules.findIndex((kept) => kept.id === decodeURIComponent(parts[1]));
+    if (at < 0) return json(404, { error: "no rule of that id" });
+    const [rule] = rules.splice(at, 1);
+    writeRules(rules, "delete", rule);
+    return json(200, { version: rulesVersion() });
   }
   if (request.method === "GET" && url.pathname === "/checks") {
     return json(200, { months: data.checks });

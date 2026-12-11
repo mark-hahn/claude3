@@ -41,6 +41,8 @@
 //        revert { tracked, untracked } -> {} (tracked paths back as HEAD has them, staged and on disk; untracked ones deleted)
 //        describeChanges -> { text } (Opus 5.5's commit message for the uncommitted changes)
 //        snips { text? } -> { text } (the global Snips' text, kept on claude-stats; text saves it)
+//        rules {} -> { rules, version } (the rules catalogue, kept on claude-stats) | ruleSave { rule } -> { rule, version } (change it, or add it when its id is new) | ruleDelete { id } -> { version }
+//        rulesApply {} -> { written, removed, warnings } (write this host's generated rule files from the reviewed rules; server/rules.ts)
 //        projectSnips { text? } -> { text } (the same for this project's own Snips, kept under "<host>:<project id>"; a project action, so an old backend refuses it as unknown)
 //        quota { force } -> { readAt, rows, state, apiCosts } (the Quotas pane; force is its Update)
 //        quotaSync { readAt, error } -> { payload } (null when the pane already shows the newest)
@@ -70,6 +72,7 @@ import { fileActions, upload } from "./files.ts";
 import { commitFiles, GRAPH_ARGS, headText, layoutGraph, MESSAGE_ARGS, parseMessages, rewordHead, webUrl } from "./gitGraph.ts";
 import { cancelLogin, loginResult, sendLoginCode, startLogin } from "./login.ts";
 import { checkCosts, QuotaService, speechmaticsCost, type QuotaState } from "./quota.ts";
+import { ruleDelete, rulesApply, ruleSave, rulesList } from "./rules.ts";
 import { FROZEN_LINE, stampProblem, stampTime } from "./stamp.ts";
 import { GIT_BASH, termClear, termClose, termRead, termResize, termSend } from "./term.ts";
 import { readTokenEconomizer } from "./tokenEconomizer.ts";
@@ -841,6 +844,18 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
   }
   if (name === "snips") {
     return await snips(body.text);
+  }
+  if (name === "rules") {
+    return await rulesList();
+  }
+  if (name === "ruleSave") {
+    return await ruleSave(body.rule);
+  }
+  if (name === "ruleDelete") {
+    return await ruleDelete(String(body.id ?? ""));
+  }
+  if (name === "rulesApply") {
+    return await rulesApply(hostName, tabList());
   }
   if (name === "quota") {
     const [history, apiCosts] = await Promise.all([quota.history(body.force === true), checkCosts(log)]);
