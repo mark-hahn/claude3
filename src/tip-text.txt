@@ -88,6 +88,7 @@ Click: create the project from the host, Path and name, and show its tab behind 
 
 @Tabs project name
 Click: open the project (and close the dialog), or close it if open.
+Drag: move it up or down the list. The tabs along the top follow the same order, which this browser keeps.
 Long press: rename it.
 Ctrl-click: delete the project, after a dialog that asks where its sessions go. Its folder is left alone.
 

@@ -11,7 +11,7 @@ import { keepOpen } from "./keepOpen.ts";
 import { MessageHistory } from "./messageHistory.ts";
 import { pick } from "./pick.ts";
 import { answerText, matchCount, occurrences, renderMarkdown } from "./render.ts";
-import { byName, folderName, foldersBetween, nextTab, parentFolder, sameName } from "./tabList.ts";
+import { byName, folderName, foldersBetween, inOrder, nextTab, parentFolder, sameName } from "./tabList.ts";
 import { findBack, lineDots, STAMP } from "./termFind.ts";
 import { wheelZoom } from "./wheelZoom.ts";
 import { fileActions, numberedName } from "../server/files.ts";
@@ -236,14 +236,18 @@ assert.equal(folderName(""), "");
 assert.ok(sameName("TV", "tv"));
 assert.ok(!sameName("tv", "tv srvr"));
 
-// Tabs sort without regard to case; closing the one on show moves on to the next open one by name.
+// Tabs sort without regard to case, or in the dragged order with new ones after it by name; closing
+// the one on show moves on to the next open one in the order it had.
 const named = (label, open = true) => ({ id: label, label, host: "wsl", path: `/${label}`, open });
 const list = [named("alpha"), named("Beta", false), named("gamma"), named("Zed")];
 assert.deepEqual([named("Zed"), named("gamma"), named("alpha")].sort(byName).map((tab) => tab.label), ["alpha", "gamma", "Zed"]);
-assert.equal(nextTab(list, list[1]), "gamma", "the next open one after it");
-assert.equal(nextTab(list, list[3]), "Zed", "the last when it was the last");
-assert.equal(nextTab(list, undefined), "alpha", "the first with nothing to go by");
-assert.equal(nextTab([named("a", false)], named("a", false)), "", "none open");
+assert.deepEqual(inOrder(list, ["Zed", "gone", "gamma"]).map((tab) => tab.id), ["Zed", "gamma", "alpha", "Beta"]);
+const zedClosed = [...list.slice(0, 3), named("Zed", false)];
+assert.equal(nextTab(zedClosed, list, "Zed"), "gamma", "the last when it was the last");
+assert.equal(nextTab([named("Zed"), named("alpha"), named("gamma", false)], [named("Zed"), named("gamma"), named("alpha")], "gamma"), "alpha", "the next open one after it");
+assert.equal(nextTab(list.filter((tab) => tab.id !== "alpha"), list, "alpha"), "gamma", "the next after a deleted one");
+assert.equal(nextTab(list, undefined, ""), "alpha", "the first with nothing to go by");
+assert.equal(nextTab([named("a", false)], [named("a")], "a"), "", "none open");
 
 const T = "⁣"; // TOOL_LINE_MARK
 const A = "⁤"; // ANSWER_MARK

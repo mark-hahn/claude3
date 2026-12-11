@@ -34,9 +34,19 @@ export function foldersBetween(root: string, folder: string): string[] | null {
   return parts.map((_, index) => base + parts.slice(0, index + 1).join(separator));
 }
 
-// The id of the tab to show when the one on show (gone, if known) closed or was deleted: the next
-// open one by name, or the last when it was the last. "" with none open.
-export function nextTab(sorted: Tab[], gone: Tab | undefined): string {
-  const open = sorted.filter((tab) => tab.open);
-  return (gone ? open.find((tab) => byName(tab, gone) > 0) ?? open.at(-1) : open[0])?.id ?? "";
+// The projects in the order dragged in the Tabs dialog (ids); one not in it yet, as a new project,
+// goes after them by name.
+export function inOrder(tabs: Tab[], order: string[]): Tab[] {
+  const rank = (tab: Tab): number => (order.includes(tab.id) ? order.indexOf(tab.id) : Infinity);
+  return [...tabs].sort((a, b) => rank(a) - rank(b) || byName(a, b));
+}
+
+// The id of the tab to show when the one on show (goneId) closed or was deleted: the next open one
+// after it in the list before (old), or the last open one when none follows. The first open one
+// with nothing to go by, "" with none open.
+export function nextTab(list: Tab[], old: Tab[] = [], goneId = ""): string {
+  const open = list.filter((tab) => tab.open);
+  const at = old.findIndex((tab) => tab.id === goneId);
+  if (at < 0) return open[0]?.id ?? "";
+  return (old.slice(at + 1).find((tab) => open.some((entry) => entry.id === tab.id)) ?? open.at(-1))?.id ?? "";
 }

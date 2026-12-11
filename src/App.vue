@@ -12,7 +12,7 @@ import Snips from "./components/Snips.vue";
 import Tabs from "./components/Tabs.vue";
 import { showKeys } from "./keyHelp.ts";
 import { modelsChanged, watchModels } from "./modelsWatch.ts";
-import { byName, nextTab } from "./tabList.ts";
+import { byName, inOrder, nextTab } from "./tabList.ts";
 
 // Once an hour, ask every host's Models list; the gear (and Settings' Models button) lights while it differs from what the pane last showed.
 watchModels();
@@ -28,17 +28,26 @@ connect((host, tabs) => {
   all.value = [...all.value.filter((tab) => tab.host !== host), ...tabs];
   localStorage.setItem("claude3.tabs", JSON.stringify(all.value));
 });
+// The Projects by name, a list a drag in the Tabs dialog doesn't reorder: they share one grid cell, so
+// their order is never seen, and moving a mounted Project would lose its scroll positions.
 const sorted = computed(() => [...all.value].sort(byName));
-const opened = computed(() => sorted.value.filter((tab) => tab.open));
+// The order dragged in the Tabs dialog (ids), kept in this browser; the tab strip and the dialog follow it.
+const order = ref<string[]>(JSON.parse(localStorage.getItem("claude3.tabOrder") ?? "[]"));
+function reorder(ids: string[]): void {
+  order.value = ids;
+  localStorage.setItem("claude3.tabOrder", JSON.stringify(ids));
+}
+const ordered = computed(() => inOrder(all.value, order.value));
+const opened = computed(() => ordered.value.filter((tab) => tab.open));
 const current = ref(localStorage.getItem("claude3.tab") ?? "");
 const currentTab = computed(() => opened.value.find((tab) => tab.id === current.value));
-watch(sorted, (list, old) => {
-  if (!currentTab.value) current.value = nextTab(list, old?.find((tab) => tab.id === current.value));
+watch(ordered, (list, old) => {
+  if (!currentTab.value) current.value = nextTab(list, old, current.value);
 }, { immediate: true });
 // A project the Tabs dialog just made or opened comes up as soon as its backend's list has it open,
 // which can be before or after the answer to the request.
 const toShow = ref<{ host: string; path: string } | null>(null);
-watch([toShow, sorted], () => {
+watch([toShow, ordered], () => {
   const tab = opened.value.find((entry) => entry.host === toShow.value?.host && entry.path === toShow.value?.path);
   if (!tab) return;
   current.value = tab.id;
@@ -116,7 +125,7 @@ async function onPreviousTab<T>(shot: () => Promise<T>): Promise<T> {
 }
 provide("onPreviousTab", onPreviousTab);
 // Every project, for the global Snips' per-project character counts.
-provide("allTabs", sorted);
+provide("allTabs", ordered);
 const tabsDialog = ref<InstanceType<typeof Tabs>>();
 provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.openWith(host, folder));
 </script>
@@ -128,7 +137,7 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
         <svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="1.5" width="18" height="13" rx="3" /><path d="M7.5 1.5H4a3 3 0 0 0-3 3v7a3 3 0 0 0 3 3h3.5z" fill="currentColor" /></svg>
       </button>
       <span class="project-buttons"></span>
-      <Tabs ref="tabsDialog" :tabs="sorted" :highlighted="highlighted" :busy="busy" @show="(host, path) => (toShow = { host, path })" @closed="focusAsked++" />
+      <Tabs ref="tabsDialog" :tabs="ordered" :highlighted="highlighted" :busy="busy" @show="(host, path) => (toShow = { host, path })" @closed="focusAsked++" @reorder="reorder" />
       <button v-for="tab in opened" :key="tab.id" class="tab" :class="[tab.host, { selected: tab.id === current }]" :title="`${tab.path} (${tab.host})`" data-help="tab" @click="clickTab(tab, $event)">
         <span v-if="busy[tab.id] || highlighted[tab.id]" class="tab-dot" :class="{ due: !busy[tab.id] }">&#x25CF;</span>{{ tab.label }}
       </button>

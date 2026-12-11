@@ -66,8 +66,8 @@ What each control does is in `src/tip-text.txt`, not here.
   events (`session`, `delta`, `removed`, `ceilings`, `returned`) and host ones (`auth`, `quota`,
   `modelPick`). A reconnect starts over with full state; a refused one is retried every 3s.
 - **Projects.** The Tabs dialog posts create, rename, open or delete; the backend rewrites
-  `~/.claude3/projects.json` and sends `projects` to every page. The page keeps no list of its
-  own beyond a localStorage cache (`claude3.tabs`), so a backend that is down still shows its tabs.
+  `~/.claude3/projects.json` and sends `projects` to every page. The page keeps a cache
+  (`claude3.tabs`), so a down backend still shows its tabs, and the dragged order (`claude3.tabOrder`).
 - **A prompt.** Ctrl+Enter → Pane's pre-send checks (deploy setup, deploy warning, commit
   warning; `sending` lets one send through at a time) → `POST /api/prompt` → `submitPrompt` →
   `runTurn` stores the turn, names the session on its first prompt and runs the CLI. Text and

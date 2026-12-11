@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The tab row's Tabs button and its dialog: a new project (host, folder, name) above the list of
-// every project. Clicking a name opens or closes its project, holding it renames, ctrl-click
+// every project. Clicking a name opens or closes its project, dragging it moves it, holding it renames, ctrl-click
 // deletes it for good. Each change goes to the project's backend and the new list comes back down
 // the event stream, so the dialog always shows what the backend really did.
 import { computed, ref, watch } from "vue";
@@ -10,9 +10,26 @@ import { say } from "../say.ts";
 import { folderName, sameName } from "../tabList.ts";
 import FolderPicker from "./FolderPicker.vue";
 
-// Every project, in name order, which have their Git or Run button highlighted, open or closed, and how many sessions each has running.
+// Every project, in the order dragged here, which have their Git or Run button highlighted, open or closed, and how many sessions each has running.
 const props = defineProps<{ tabs: Tab[]; highlighted: Record<string, boolean>; busy: Record<string, number> }>();
-const emit = defineEmits<{ show: [host: HostName, path: string]; closed: [] }>();
+const emit = defineEmits<{ show: [host: HostName, path: string]; closed: []; reorder: [ids: string[]] }>();
+
+// A dragged card takes the place of each card it passes over, and the new order goes up at once,
+// so the tab strip follows the drag. Where it is let go is where it stays.
+const dragging = ref("");
+function dragStart(tab: Tab, event: DragEvent): void {
+  unpress();
+  dragging.value = tab.id;
+  event.dataTransfer!.effectAllowed = "move";
+}
+function dragOver(tab: Tab): void {
+  if (!dragging.value || tab.id === dragging.value) return;
+  const ids = props.tabs.map((entry) => entry.id);
+  const to = ids.indexOf(tab.id);
+  ids.splice(ids.indexOf(dragging.value), 1);
+  ids.splice(to, 0, dragging.value);
+  emit("reorder", ids);
+}
 
 const HOST_NAMES = Object.keys(HOSTS) as HostName[];
 const button = ref<HTMLButtonElement>();
@@ -200,7 +217,7 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
   <button ref="button" class="tab tabs-toggle" :class="{ due: due && !running, running }" aria-label="Tabs" data-help="Tabs button" @click="open">
     <svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><path d="M1 14.5V6h18v8.5zM2 6V2.5h4.5V6M7.75 6V2.5h4.5V6M13.5 6V2.5H18V6" /></svg>
   </button>
-  <dialog ref="dialog" class="tabs-pop" closedby="any" @close="emit('closed')">
+  <dialog ref="dialog" class="tabs-pop tabs-manager" closedby="any" @close="emit('closed')">
     <section class="tabs-row">
       <select v-model="host" aria-label="Host" data-help="Tabs host"><option v-for="entry in HOST_NAMES" :key="entry">{{ entry }}</option></select>
       <button data-help="Tabs Path button" @click="picker?.open(HOSTS[host].appsFolder)">Path</button>
@@ -213,15 +230,19 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
     </section>
     <div v-if="error" class="tabs-error">{{ error }}</div>
     <div v-if="snipNote" class="tabs-error">{{ snipNote }}</div>
-    <section class="tabs-names">
+    <section class="tabs-names tabs-cards" @dragover="dragging && $event.preventDefault()" @drop.prevent>
       <div
         v-for="tab in tabs"
         :key="tab.id"
-        class="tabs-name"
-        :class="{ open: tab.open }"
+        class="tabs-name tabs-card"
+        :class="{ open: tab.open, dragged: dragging === tab.id }"
         :title="`${tab.host}: ${tab.path}`"
         role="button"
         data-help="Tabs project name"
+        :draggable="editing !== tab.id"
+        @dragstart="dragStart(tab, $event)"
+        @dragover="dragOver(tab)"
+        @dragend="dragging = ''"
         @pointerdown="press(tab, $event)"
         @pointerup="unpress"
         @pointercancel="unpress"
@@ -241,11 +262,11 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
           @keydown.esc.prevent="finishRename(tab, false)"
           @blur="finishRename(tab, true)"
         />
-        <template v-else><span class="tabs-snip" :class="{ off: !snipped[tab.id] }" title="Its own Snips aren't empty">S</span><span class="tab-dot" :class="{ due: !busy[tab.id], off: !busy[tab.id] && !highlighted[tab.id] }" :title="busy[tab.id] ? 'Responding' : highlighted[tab.id] ? 'Git or Run is highlighted' : undefined">&#x25CF;</span><span class="tabs-host">{{ tab.host }}:</span>{{ tab.label }}</template>
+        <template v-else><span class="tabs-label">{{ tab.label }}</span><span class="tab-dot" :class="{ due: !busy[tab.id], off: !busy[tab.id] && !highlighted[tab.id] }" :title="busy[tab.id] ? 'Responding' : highlighted[tab.id] ? 'Git or Run is highlighted' : undefined">&#x25CF;</span><span class="tabs-snip" :class="{ off: !snipped[tab.id] }" title="Its own Snips aren't empty">S</span><span class="tabs-host">{{ tab.host }}</span></template>
       </div>
     </section>
   </dialog>
-  <dialog ref="deleteDialog" class="tabs-pop delete-pop" closedby="closerequest">
+  <dialog ref="deleteDialog" class="tabs-pop tabs-manager delete-pop" closedby="closerequest">
     <div>Click a project to receive sessions:</div>
     <section class="tabs-names">
       <div class="tabs-name" :class="{ picked: !receiver }" role="button" data-help="delete project target" @click="receiver = ''">None</div>
@@ -270,7 +291,7 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
 .tabs-toggle.running { background: #e3f6e4; border-color: #a5d6a7; }
 .tabs-toggle.running:hover { background: linear-gradient(var(--wash), var(--wash)), #e3f6e4; }
 .tabs-toggle svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
-.tabs-pop { width: min(280px, 92vw); max-height: 86vh; padding: 12px; border: 1px solid #000; border-radius: 8px; background: var(--surface); color: var(--ink); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2); }
+.tabs-pop { width: min(322px, 92vw); max-height: 86vh; padding: 12px; border: 1px solid #000; border-radius: 8px; background: var(--surface); color: var(--ink); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2); }
 .tabs-pop[open] { display: flex; flex-direction: column; gap: 10px; }
 .tabs-pop::backdrop { background: rgba(0, 0, 0, 0.15); }
 .tabs-picker { width: min(560px, 92vw); height: min(480px, 86vh); }
@@ -290,11 +311,22 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
 .tabs-name.picked { background: #fbf3c4; }
 /* A fixed width, wider than any host (bold too), so the names start at the same x. */
 .tabs-host { display: inline-block; min-width: 3em; margin-right: 6px; color: #4da3e0; }
-/* A name with no dot keeps the dot's room, so the names line up. */
+/* A project with no dot keeps the dot's room, so the S and host columns line up. */
 .tabs-name .tab-dot.off { visibility: hidden; }
-/* "S " ahead of a project whose own Snips aren't empty; the others keep its room, so the names line up. Wide enough for a bold S. */
+/* The S of a project whose own Snips aren't empty; the others keep its room, so the hosts line up. Wide enough for a bold S. */
 .tabs-snip { display: inline-block; min-width: 1.1em; }
 .tabs-snip.off { visibility: hidden; }
+/* The Tabs dialog and its delete dialog: 15% over the page's 14px. FolderPicker's (Files and Term use it too) stays at 14px. */
+.tabs-manager { font-size: 16.1px; }
+/* The Tabs dialog's projects as one-line cards: the name at the left, then the dot, S and host at the right. */
+.tabs-cards { display: flex; flex-direction: column; gap: 4px; }
+.tabs-card { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+.tabs-card:hover { background: linear-gradient(var(--wash), var(--wash)), #fff; }
+.tabs-card.dragged { background: #fbf3c4; }
+.tabs-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 18px, the rule's top, rather than 15% over the tab strip's 16.8px. */
+.tabs-pop .tabs-card .tab-dot { margin-right: 0; font-size: 18px; }
+.tabs-card .tabs-host { min-width: 2.2em; margin-right: 0; text-align: right; }
 .tabs-folders { flex: 1; min-height: 0; overflow: auto; }
 .tabs-folder { display: block; width: 100%; min-height: 0; padding: 2px 6px; border: none; border-radius: 4px; background: transparent; text-align: left; }
 /* Folders, apart from the files. A folder picker's files can't be picked, but stay solid black. */
