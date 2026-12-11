@@ -10,17 +10,13 @@
 - When asked to do a simple one-off action (generate a file, run a command), just do it and report completion in 1-2 lines.
 - Don't produce research/investigation reports, format/byte-level breakdowns, or step-by-step narration of what you checked unless something went wrong or the user asked to see it.
 - Save deep technical detail for when the user explicitly asks to understand or explain something.
-- when modifying files use local changes and don't replace entire files because another copilot conversation might be changing the same file
+- when modifying files use local changes and don't replace entire files because another conversation might be changing the same file
 - don't read doc files in ./doc unless i tell you to
 - never do a `find / ...`, it is too slow
-- when a claude or copilot chat is in ask mode instead of agent mode and i give you instructions that include writing or changing something that means i made a mistake -- stop and tell me to use agent mode
+- when a claude chat is in ask mode instead of agent mode and i give you instructions that include writing or changing something that means i made a mistake -- stop and tell me to use agent mode
 - don't clean up debug logging until i tell you to
-- never do git commit, push, or anything else that modifies git repo or GitHub unless i tell you to
-- you can do without permission any git operation that leaves git and GitHub unchanged: git reads,
-  and `git stash` followed by `git stash pop` (2026-12-06)
 - don't deploy anything -- i will deploy before i test (`./deploy` copies the backend to the three hosts and restarts it; `./run` does the same for any host whose server code is out of date)
-- claude.md instructions are authorative and copilot-instructions.md should always be a copy of claude.md
-- when i say to save a rule, add it to CLAUDE.md (and mirror it in .github/copilot-instructions.md)
+- when i say to save a rule, add it to CLAUDE.md
 - Architecture note: `.claude/architecture.md` (read for orientation; keep it current).
 - alt-click in a fenced code block copies that block's text to the clipboard; this overrides any other alt-click rule
 - the middle-click and ? popup text lives in `src/tip-text.txt`; keep it current in the same change:
