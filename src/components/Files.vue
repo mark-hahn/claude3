@@ -1,6 +1,8 @@
 <script lang="ts">
 // Ctrl-X's item, here because the Ctrl-V can come in any tab's tree. clip is the clipboard's name for it.
 let cut: { host: HostName; path: string; clip: string } | null = null;
+// Tabs whose column has opened since the page loaded: only the first opening goes to the project folder.
+const startedTabs = new Set<string>();
 </script>
 
 <script setup lang="ts">
@@ -188,6 +190,12 @@ function goUp(): void {
   treeArea.value?.focus();
 }
 
+// Root makes the project folder the root, as the first opening after a page load does; Back returns.
+const atProject = computed(() => rootKey.value === props.tab.path);
+function goProject(): void {
+  if (!atProject.value) void addRoot(props.tab.path, props.tab.host);
+}
+
 // Opens the folders on the way to a row and scrolls to it.
 async function reveal(target: string, folders: string[]): Promise<void> {
   folders.forEach((folder) => opened.add(folder));
@@ -284,7 +292,6 @@ async function goToTyped(): Promise<void> {
 // a press stops the search still running, as does its Stop (which also ends the backend's walk).
 const searchText = ref("");
 const searchNodeModules = ref(false);
-const searchGraft = ref(false);
 let searches: Promise<void> = Promise.resolve();
 // The search waiting on its backend, shown with a Stop.
 const finding = ref<{ text: string; stop: AbortController } | null>(null);
@@ -296,7 +303,7 @@ async function findAll(text: string): Promise<void> {
   const stop = new AbortController();
   finding.value = { text: name, stop };
   try {
-    const { paths } = await postHost<{ paths: string[] }>(treeHost.value, "findFile", { root: root.value, text: name, nodeModules: searchNodeModules.value, graft: searchGraft.value }, stop.signal).finally(() => (finding.value = null));
+    const { paths } = await postHost<{ paths: string[] }>(treeHost.value, "findFile", { root: root.value, text: name, nodeModules: searchNodeModules.value }, stop.signal).finally(() => (finding.value = null));
     if (!paths.length) {
       note.value = /[\\/]/.test(name) ? `No path here ends in "${name}".` : `No name here contains "${name}".`;
       return;
@@ -631,7 +638,11 @@ onMounted(async () => {
     if (document.hidden || !props.active) return;
     if (!props.fileMode) void refresh();
   }, 2000);
-  // Back to where the tree was left; the selection is scrolled to only for a root never scrolled.
+  // The column's first opening after a page load is on the project folder (the root watch shows it); Back returns to where the tree was left.
+  const first = !startedTabs.has(props.tab.id);
+  startedTabs.add(props.tab.id);
+  if (first && !atProject.value) return goProject();
+  // The selection is scrolled to only for a root never scrolled.
   const saved = scrolls[rootKey.value];
   await refresh();
   await nextTick();
@@ -653,10 +664,10 @@ onBeforeUnmount(() => {
         <button data-help="Files Del button" aria-label="Delete" :disabled="!selected.size" @click="remove">
           <svg viewBox="0 0 16 16"><path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.8 9.5h6.4l.8-9.5M6.5 7v4.5M9.5 7v4.5" /></svg>
         </button>
-        <!-- One piece, so the search box, GR and NM wrap to the next line together. -->
+        <!-- One piece, so the search box, Root and NM wrap to the next line together. -->
         <span class="files-find">
           <input v-model="searchText" class="tabs-input" spellcheck="false" aria-label="Find a file or folder by name" data-help="Files search box" data-mode="Files search box" @keydown.enter.prevent="search()" @keydown.esc.prevent="focusTree()" />
-          <label class="files-nm" data-help="Files GR box"><input v-model="searchGraft" type="checkbox" />GR</label>
+          <button data-help="Files Root button" :disabled="atProject" @click="goProject(); treeArea?.focus()">Root</button>
           <label class="files-nm" data-help="Files NM box"><input v-model="searchNodeModules" type="checkbox" />NM</label>
         </span>
       </div>

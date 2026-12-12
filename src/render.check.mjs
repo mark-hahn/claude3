@@ -168,7 +168,7 @@ assert.equal((await fileActions.readFile({ path: edited })).text, null, "not UTF
 const inner = path.join(folder, "zdir", "New-inner");
 fs.writeFileSync(inner, "");
 fs.symlinkSync(folder, path.join(folder, "zdir", "loop"));
-const find = async (text, nodeModules, graft) => (await fileActions.findFile({ root: folder, text, nodeModules, graft })).paths;
+const find = async (text, nodeModules) => (await fileActions.findFile({ root: folder, text, nodeModules })).paths;
 assert.deepEqual(await find("NEW"), [inner, edited, `${edited}(1)`], "folders first, whatever the case");
 assert.deepEqual(await find("absent"), []);
 // A search the page has stopped quits.
@@ -180,18 +180,12 @@ fs.writeFileSync(buried, "");
 assert.deepEqual(await find("buried", false), []);
 assert.deepEqual(await find("node_modules", false), []);
 assert.deepEqual(await find("buried", true), [buried]);
-// graft only when asked.
-const card = path.join(folder, "graft", "card");
-fs.mkdirSync(path.dirname(card));
-fs.writeFileSync(card, "");
-assert.deepEqual(await find("card", false, false), []);
-assert.deepEqual(await find("card", false, true), [card]);
-// .git and dist never.
-for (const skipped of [".git", "dist"]) {
+// .git, dist and graft never.
+for (const skipped of [".git", "dist", "graft"]) {
   fs.mkdirSync(path.join(folder, skipped), { recursive: true });
   fs.writeFileSync(path.join(folder, skipped, "hidden-one"), "");
 }
-assert.deepEqual(await find("hidden-one", true, true), []);
+assert.deepEqual(await find("hidden-one", true), []);
 fs.rmSync(folder, { recursive: true });
 
 // Ctrl-X's move: nothing in its own folder, a free name on a clash, and across disks (/dev/shm is another one).

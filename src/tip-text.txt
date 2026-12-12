@@ -472,8 +472,8 @@ Click: stop the search that is running, on its host too. A search from / can tak
 @Files Sel count
 How many files and folders are selected under this root, those out of sight in closed folders included.
 
-@Files GR box
-Check: the search looks inside graft folders too (graft's index cards, a copy of the source tree's layout).
+@Files Root button
+Click: make the project folder the root (Back returns). After a page reload the column also opens on it. Disabled when it already is the root.
 
 @Files NM box
 Check: the search looks inside node_modules too.

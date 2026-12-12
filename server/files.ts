@@ -62,14 +62,13 @@ async function listFolder(folder: string): Promise<FileEntry[] | null> {
   return entries.sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 
-// Every name holding text, case aside, in the tree's order. node_modules and graft (graft's index
-// cards, a copy of the tree's layout) count only when asked; .git and dist (git's own store, the built
-// page) never do.
+// Every name holding text, case aside, in the tree's order. node_modules counts only when asked; .git,
+// dist and graft (git's own store, the built page, graft's index cards copying the tree's layout) never do.
 // Links to folders aren't followed, or a link cycle would never end. Text with a slash (either way,
 // trailing ones dropped) is looked for in the whole path, ending in the name, so the files below a
 // folder it names don't all match too. A walk from / can run for hours (a restic mount holds every
 // snapshot), so it quits when the page stops waiting (gone).
-async function findAll(root: string, text: string, nodeModules: boolean, graft: boolean, gone?: AbortSignal): Promise<{ paths: string[] }> {
+async function findAll(root: string, text: string, nodeModules: boolean, gone?: AbortSignal): Promise<{ paths: string[] }> {
   const wanted = text.toLowerCase().replaceAll("\\", "/").replace(/(.)\/+$/, "$1");
   const byPath = wanted.includes("/");
   const hits = (entry: FileEntry): boolean => {
@@ -85,7 +84,7 @@ async function findAll(root: string, text: string, nodeModules: boolean, graft: 
   const walk = async (folder: string): Promise<void> => {
     gone?.throwIfAborted();
     for (const entry of (await listFolder(folder)) ?? []) {
-      if (entry.name === ".git" || entry.name === "dist" || (entry.name === "node_modules" && !nodeModules) || (entry.name === "graft" && !graft)) {
+      if (entry.name === ".git" || entry.name === "dist" || (entry.name === "node_modules" && !nodeModules) || entry.name === "graft") {
         continue;
       }
       if (hits(entry)) {
@@ -376,7 +375,7 @@ export const fileActions: Record<string, (body: Record<string, unknown>, gone?: 
     const paths = Array.isArray(body.paths) ? body.paths.map(absolute) : [];
     return { listings: Object.fromEntries(await Promise.all(paths.map(async (folder) => [folder, await listFolder(folder)]))) };
   },
-  findFile: (body, gone) => findAll(absolute(body.root), String(body.text ?? ""), body.nodeModules === true, body.graft === true, gone),
+  findFile: (body, gone) => findAll(absolute(body.root), String(body.text ?? ""), body.nodeModules === true, gone),
   readFile: (body) => readText(absolute(body.path), Number(body.known)),
   attachFile: (body) => attachFile(absolute(body.path)),
   waitFile: (body) => waitForChange(absolute(body.path), Number(body.known)),
