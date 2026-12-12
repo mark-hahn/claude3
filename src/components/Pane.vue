@@ -12,7 +12,7 @@ import { modelPicks, post, postHost, quotaUse } from "../api.ts";
 import { ask, say } from "../say.ts";
 import { cropRect } from "../cropRect.ts";
 import { addLineDots, addListKeys, addWheelZoom, editorOptions, followFontSize, monaco, untab } from "../monaco.ts";
-import { copy, copyCodeBlock } from "../copy.ts";
+import { copiedItems, copy, copyCodeBlock, copyItems, type CopiedItems } from "../copy.ts";
 import { MessageHistory } from "../messageHistory.ts";
 import { answerText, fillBox, occurrences, renderMarkdown, shownText, textHits, withoutDetails } from "../render.ts";
 import { loadWaiting, saveWaiting, type Waiting } from "../waitingImages.ts";
@@ -218,10 +218,10 @@ function render(): void {
     bar.appendChild(document.createTextNode(typed || (turn.images?.length || turn.files?.length ? "" : "(empty prompt)")));
     bar.addEventListener("click", (event) => {
       if ((event.target as HTMLElement).closest(".bar-icon")) return void fork(turns().length - index - 1, turn.id);
-      if (event.altKey) return copy(typed, bar);
       const icon = (event.target as HTMLElement).closest<HTMLElement>(".img-char");
-      if (icon) return void showSentImage(turn, Number(icon.dataset.image));
       const mark = (event.target as HTMLElement).closest<HTMLElement>(".file-char");
+      if (event.altKey) return icon || mark ? copyItems(sentItems(turn), (icon ?? mark)!) : copy(typed, bar);
+      if (icon) return void showSentImage(turn, Number(icon.dataset.image));
       if (mark) return showFile(turn.files![Number(mark.dataset.file)]!);
       if (event.ctrlKey) {
         if (!expandedPrompts.delete(turn.id)) expandedPrompts.add(turn.id);
@@ -1142,6 +1142,8 @@ function onPromptPointer(event: PointerEvent): void {
   if (index < 0 && fileIndex < 0 && !both) return;
   event.preventDefault();
   event.stopPropagation();
+  // Alt on an icon (both keys never are): copy every picture and file in the box.
+  if (event.altKey && !event.ctrlKey) return copyItems(waitingItems(), event.target as HTMLElement);
   if (fileIndex >= 0) return event.ctrlKey ? deleteWaitingFile(fileIndex) : showFile(attached()[fileIndex]!);
   if (index >= 0) return event.ctrlKey ? deleteWaitingImage(index) : showWaitingImage(index);
   setBigPrompt(!bigPrompt.value);
@@ -1302,15 +1304,48 @@ async function addFiles(files: File[]): Promise<void> {
   }
   if (refused.length) report(new Error(`Not added:\n${refused.join("\n")}`));
 }
-// Ctrl-V with files on the clipboard (a copied picture, or files copied in Explorer). A clipboard
-// with text pastes the text as before: Excel's cells come with a picture of them. Capture phase,
-// ahead of Monaco and its untab paste.
+// A sent prompt's pictures and files, from the tab's backend, for an alt-click's copy. A sent file's
+// bytes are read from where the backend kept them (stored); dropping stored makes it a waiting one.
+function sentItems(turn: ClaudeTurn): Promise<CopiedItems> {
+  const body = { sessionId: props.session?.id, turnId: turn.id };
+  const items = Promise.all([
+    Promise.all((turn.images ?? []).map(async (_, index) => (await post<{ dataUri: string }>(props.tab, "image", { ...body, index })).dataUri)),
+    Promise.all((turn.files ?? []).map(async ({ stored, ...file }) => ({ ...file, dataUri: (await postHost<{ dataUri: string }>(props.tab.host, "attachFile", { path: stored })).dataUri }))),
+  ]).then(([pictures, files]) => ({ pictures, files }));
+  items.catch((error) => report(new Error(`Pictures and files not copied: ${error instanceof Error ? error.message : String(error)}`)));
+  return items;
+}
+// The waiting pictures (as last cropped) and files of this box, for an alt-click's copy.
+const waitingItems = (): Promise<CopiedItems> => Promise.resolve({ pictures: images().map((stack) => stack.at(-1)!), files: [...attached()] });
+// Ctrl-V of an alt-click's copy: its pictures and files join this session's prompt, without the
+// crop popup. A copy that failed to load said so when it was made.
+async function addCopied(items: Promise<CopiedItems>): Promise<void> {
+  const key = sessionKey();
+  let loaded: CopiedItems;
+  try {
+    loaded = await items;
+  } catch {
+    return;
+  }
+  if (loaded.pictures.length) {
+    waiting[key] = [...(waiting[key] ?? []), ...loaded.pictures.map((picture) => [picture])];
+    storeImages();
+  }
+  if (loaded.files.length) {
+    waitingFiles[key] = [...(waitingFiles[key] ?? []), ...loaded.files];
+    storeFiles();
+  }
+}
+// Ctrl-V with files on the clipboard (a copied picture, or files copied in Explorer), or an icon's
+// alt-click copy (copiedItems). A clipboard with text pastes the text as before: Excel's cells come
+// with a picture of them. Capture phase, ahead of Monaco and its untab paste.
 function pasteFiles(event: ClipboardEvent): void {
+  const items = copiedItems(event.clipboardData);
   const files = [...(event.clipboardData?.files ?? [])];
-  if (!files.length || event.clipboardData!.getData("text/plain") || props.session?.trashed) return;
+  if ((!items && !files.length) || event.clipboardData!.getData("text/plain") || props.session?.trashed) return;
   event.preventDefault();
   event.stopPropagation();
-  void addFiles(files);
+  void (items ? addCopied(items) : addFiles(files));
 }
 // Files dragged anywhere over the pane are taken, so the browser never opens one in place of the
 // page, and Monaco never sees the drag, which would insert their names. Capture phase. Dropped

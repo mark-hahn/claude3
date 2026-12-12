@@ -224,7 +224,7 @@ Drop files from Explorer: they join the prompt.
 @bar
 Click: select this block and open its box; on the selected bar, open or close the box.
 Ctrl-click: show the whole prompt, or one line again.
-Alt-click: copy the prompt.
+Alt-click: copy the prompt (on a picture or file icon: its pictures and files instead).
 Hover: model and time it ran with, PLAN first when it was a plan turn, and the prompt.
 The number at its far left counts the session's blocks from 1.
 Enter (outside a text box): open or close the last block's box; with another block selected, select the last one first.
@@ -234,9 +234,11 @@ Click: fork here, after asking: copy the session, then drop every block below th
 
 @bar picture
 Click: show the picture sent with this prompt.
+Alt-click: copy all this prompt's pictures and files. Ctrl-V in any session's prompt box, in any tab, adds them there.
 
 @bar file mark
 Click: details of the file sent with this prompt.
+Alt-click: copy all this prompt's pictures and files. Ctrl-V in any session's prompt box, in any tab, adds them there.
 
 @box
 Click: select text.
@@ -263,8 +265,8 @@ Tab / Shift-Tab: make list items, or step them back. Enter: the next list item. 
 Ctrl-J: join lines. Ctrl-D: delete the line. Ctrl-Shift-D: duplicate. Ctrl-Shift-Alt-U / L: upper / lower case. Shift-Alt-Left / Right: cursor undo / redo.
 Ctrl-click: add or remove a cursor. Ctrl-Shift-drag: column selection.
 Line dot: click selects the line, drag selects lines, shift-click extends.
-Ctrl-V: paste text, or a copied picture or files. Drop files from Explorer on the pane: same. Pictures, PDFs and text, up to 20MB; the Files tree's Ctrl+Enter adds its selected file.
-Picture or file icon: click shows it, ctrl-click removes it.
+Ctrl-V: paste text, or a copied picture or files, or the pictures and files an icon's alt-click copied. Drop files from Explorer on the pane: same. Pictures, PDFs and text, up to 20MB; the Files tree's Ctrl+Enter adds its selected file.
+Picture or file icon: click shows it, ctrl-click removes it, alt-click copies all the box's pictures and files, for Ctrl-V in another session's prompt box.
 Enter in an empty box while a plan waits for an answer (the plan button shows P): approve the plan.
 
 @prompt markdown view
