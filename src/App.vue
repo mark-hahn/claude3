@@ -148,8 +148,8 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
       <button class="tab git-toggle" :class="{ active: side === 'git', 'log-view': logView[current] }" :aria-pressed="side === 'git'" :disabled="!currentTab || noRepo[current]" data-help="Log button" @click="toggle('git')">Log</button>
       <button class="tab tail-toggle" :class="{ active: side === 'tail' }" :aria-pressed="side === 'tail'" :disabled="!currentTab" data-help="Tail button" @click="toggle('tail')">Tail</button>
       <button class="tab term-toggle" :class="{ active: side === 'term' }" :aria-pressed="side === 'term'" :disabled="!currentTab" data-help="Term button" @click="toggle('term')">Term</button>
-      <button class="tab snips-toggle" :class="{ active: side.startsWith('snips') }" :aria-pressed="side.startsWith('snips')" data-help="Snips button" @click="toggle($event.ctrlKey ? 'snips-global' : 'snips')">Snips</button>
       <button class="tab rules-toggle" :class="{ active: side === 'rules' }" :aria-pressed="side === 'rules'" data-help="Rules button" @click="toggle('rules')">Rules</button>
+      <button class="tab snips-toggle" :class="{ active: side.startsWith('snips') }" :aria-pressed="side.startsWith('snips')" data-help="Snips button" @click="toggle($event.ctrlKey ? 'snips-global' : 'snips')">Snips</button>
       <button class="tab" aria-label="Keys" data-help="keys button" @mousedown.prevent @click="showKeys">?</button>
       <button class="tab settings-toggle" :class="{ active: side === 'settings', due: modelsChanged }" :aria-pressed="side === 'settings'" aria-label="Settings" data-help="Settings button" @click="toggle('settings')">&#x2699;&#xFE0E;</button>
     </nav>
