@@ -95,6 +95,12 @@ Ticked: you have checked this rule and its level. Apply writes only reviewed rul
 The hosts and projects the rule covers.
 Click: open or close the boxes that change them. Tick hosts for every project on them (none ticked is all three), or tick projects for those alone. Saved as you tick.
 
+@Rule ctx button
+Click: show the file the rule came from, read now from its host, with the rule marked in yellow and scrolled to. The mark finds the rule's own words; when the file words it differently, it falls back to the line noted when the rule was catalogued. Greyed out for a rule with no file noted.
+
+@Rule ctx dialog
+OK: close the file the rule came from.
+
 @Rule delete button
 Click: delete the rule from the catalogue, after asking.
 

@@ -8,6 +8,7 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, typ
 import { HOSTS, type HostName, type Tab } from "../../shared/config.ts";
 import { RULE_LEVEL_NAMES, RULE_LEVELS, type Rule } from "../../shared/types.ts";
 import { postHost } from "../api.ts";
+import { ruleSources, ruleSpan } from "../ruleSource.ts";
 import { ask, say } from "../say.ts";
 
 const props = defineProps<{ tab: Tab }>();
@@ -124,6 +125,35 @@ async function remove(rule: Rule): Promise<void> {
   }
 }
 
+// The Ctx dialog: each file the rule came from, read now from its own host, the rule's place in it marked.
+interface CtxPart { title: string; before: string; hit: string; after: string; note: string }
+const ctxDialog = ref<HTMLDialogElement>();
+const ctxParts = ref<CtxPart[]>([]);
+async function showCtx(rule: Rule): Promise<void> {
+  ctxParts.value = await Promise.all(ruleSources(rule.source).map(async ({ host, path, line }): Promise<CtxPart> => {
+    const part = { title: `${host}:${path}`, before: "", hit: "", after: "", note: "" };
+    try {
+      const { text } = await postHost<{ text?: string | null }>(host, "readFile", { path });
+      if (typeof text !== "string") return { ...part, note: "It isn't a text file the page can show." };
+      const span = ruleSpan(text, rule.text, line);
+      if (!span) return { ...part, before: text, note: `The rule's words aren't in it, and it has no line ${line} now.` };
+      const note = span.found ? "" : `The rule's words aren't in it as they are now, so the mark is on line ${line}, where the rule was when it was catalogued.`;
+      return { ...part, before: text.slice(0, span.start), hit: text.slice(span.start, span.end), after: text.slice(span.end), note };
+    } catch (error) {
+      return { ...part, note: `It couldn't be read: ${messageOf(error)}` };
+    }
+  }));
+  const dialog = ctxDialog.value;
+  if (!dialog) return;
+  dialog.showModal();
+  await nextTick();
+  // Each file scrolls in its own box, so every mark is centred and the dialog stays at its top.
+  dialog.querySelectorAll("mark").forEach((mark) => {
+    const pre = mark.parentElement!;
+    pre.scrollTop = mark.offsetTop - (pre.clientHeight - mark.offsetHeight) / 2;
+  });
+}
+
 const applying = ref(false);
 async function apply(): Promise<void> {
   applying.value = true;
@@ -180,6 +210,7 @@ onBeforeUnmount(() => unsaved.forEach(save));
           </select>
           <label data-help="Rule reviewed"><input v-model="rule.reviewed" type="checkbox" @change="save(rule)"> Reviewed</label>
           <button class="rule-scope" data-help="Rule scope" @click="scopeOf = scopeOf === rule.id ? '' : rule.id">{{ scopeText(rule) }}</button>
+          <button data-help="Rule ctx button" :disabled="!ruleSources(rule.source).length" @click="showCtx(rule)">Ctx</button>
           <button data-help="Rule delete button" @click="remove(rule)">Delete</button>
         </div>
         <div v-if="scopeOf === rule.id" class="rule-scope-edit" data-help="Rule scope">
@@ -191,6 +222,16 @@ onBeforeUnmount(() => unsaved.forEach(save));
         <div class="rule-source">From {{ rule.source || "nowhere noted" }}, by {{ rule.by || "nobody noted" }}, {{ rule.date }}</div>
       </div>
     </div>
+    <dialog ref="ctxDialog" closedby="any" class="rules-ctx">
+      <div class="rules-ctx-parts">
+        <div v-for="part in ctxParts" :key="part.title">
+          <div class="rules-ctx-title">{{ part.title }}</div>
+          <div v-if="part.note">{{ part.note }}</div>
+          <pre v-if="part.before || part.hit">{{ part.before }}<mark>{{ part.hit }}</mark>{{ part.after }}</pre>
+        </div>
+      </div>
+      <form method="dialog" data-help="Rule ctx dialog"><button autofocus>OK</button></form>
+    </dialog>
   </div>
 </template>
 
@@ -216,4 +257,10 @@ onBeforeUnmount(() => unsaved.forEach(save));
 .rule-ticks { display: flex; flex-wrap: wrap; gap: 2px 12px; }
 .rule textarea { field-sizing: content; min-height: 2.2em; resize: vertical; }
 .rule-source { overflow-wrap: anywhere; }
+.rules-ctx[open] { display: flex; flex-direction: column; gap: 10px; width: min(1100px, 90vw); max-height: 85vh; padding: 12px 16px; border: 1px solid #000; border-radius: 8px; color: #000; font-size: 14px; }
+.rules-ctx-parts { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.rules-ctx-title { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.rules-ctx pre { position: relative; max-height: 60vh; overflow: auto; margin: 4px 0 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; white-space: pre-wrap; font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: text; }
+.rules-ctx mark { background: #ffe066; color: #000; }
+.rules-ctx form { text-align: right; }
 </style>

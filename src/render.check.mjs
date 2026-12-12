@@ -10,6 +10,7 @@ import { overPace } from "./overPace.ts";
 import { keepOpen } from "./keepOpen.ts";
 import { MessageHistory } from "./messageHistory.ts";
 import { pick } from "./pick.ts";
+import { ruleSources, ruleSpan } from "./ruleSource.ts";
 import { answerText, matchCount, occurrences, renderMarkdown } from "./render.ts";
 import { byName, folderName, foldersBetween, inOrder, nextTab, parentFolder, sameName } from "./tabList.ts";
 import { findBack, lineDots, STAMP } from "./termFind.ts";
@@ -625,6 +626,26 @@ assert.equal(modelScopedWindow(undefined).pct, null);
   for (const remote of ["git@github.com:mark-hahn/claude3.git", "git@github.com:mark-hahn/claude3.git\n", "ssh://git@github.com/mark-hahn/claude3.git", "ssh://git@github.com:22/mark-hahn/claude3", "https://github.com/mark-hahn/claude3.git", "https://tok@github.com/mark-hahn/claude3/"]) assert.equal(webUrl(remote), "https://github.com/mark-hahn/claude3", remote);
   assert.equal(webUrl("git@gitlab.example.com:group/sub/repo.git"), "https://gitlab.example.com/group/sub/repo");
   for (const remote of ["/srv/repo.git", "C:\\repo", "../repo", ""]) assert.throws(() => webUrl(remote), /no web page/, remote);
+}
+
+// The Rules pane's Ctx: a rule's sources, and its place in a file by its words, else by its recorded line's bullet.
+{
+  assert.deepEqual(ruleSources("win:C:\\Users\\mark\\apps\\ham\\CLAUDE.md:12 (part of a longer line)"), [{ host: "win", path: "C:\\Users\\mark\\apps\\ham\\CLAUDE.md", line: 12 }]);
+  assert.deepEqual(ruleSources("wsl:/a/CLAUDE.md:10; srv:/b/CLAUDE.md:3").map((one) => `${one.host} ${one.path} ${one.line}`), ["wsl /a/CLAUDE.md 10", "srv /b/CLAUDE.md 3"]);
+  assert.deepEqual(ruleSources("added in the Rules pane"), []);
+  const file = "# Rules\n\n- first rule\n- don't build the page (port 7310) until i say to;\n  then deploy (a.b)\n  - sub item\n- last\n";
+  const at = (span) => file.slice(span.start, span.end);
+  assert.equal(at(ruleSpan(file, "don't build the page (port 7310) until i say to; then deploy (a.b)", 99)), "don't build the page (port 7310) until i say to;\n  then deploy (a.b)");
+  assert.equal(ruleSpan(file, "first rule", 4).found, true);
+  const drifted = ruleSpan(file, "reworded entirely", 4);
+  assert.equal(drifted.found, false);
+  assert.equal(at(drifted), "- don't build the page (port 7310) until i say to;\n  then deploy (a.b)");
+  assert.equal(at(ruleSpan(file, "nope", 1)), "# Rules");
+  assert.equal(at(ruleSpan(file, "nope", 7)), "- last");
+  assert.equal(ruleSpan(file, "nope", 20), null);
+  const crlf = "a\r\n- b\r\n  c\r\n\r\nd";
+  const span = ruleSpan(crlf, "nope", 2);
+  assert.equal(crlf.slice(span.start, span.end), "- b\r\n  c\r");
 }
 
 console.log("render checks passed");
