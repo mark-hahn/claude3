@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Build the page and copy the backend to its three hosts, then start or restart each one. The
+# Copy the backend to its three hosts, then start or restart each one. The
 # first run on a host also sets up what keeps the backend running there:
-#   WSL      /root/apps/claude3Wsl              systemd service claude3, at WSL boot (port 7310, serves dist/)
+#   WSL      /root/apps/claude3Wsl              systemd service claude3, at WSL boot (port 7310, serves dist/:
+#            built only with --build, else left as it is; the backend warns in a stale one)
 #   Windows  C:\Users\mark\apps\claude3Win      HKCU Run key claude3, at logon (port 7311)
 #   server   hahnca.com:/root/dev/apps/claude3Srv  pm2 process claude3 (port 7312)
 # and the stats server every backend calls (claude-stats/: quota history, its lease, the Snips):
@@ -13,6 +14,9 @@
 # Every run, stale or not, also copies what changed in skills/ to each host's ~/.claude/skills.
 # Usage: ./deploy [stats] [wsl] [win] [srv]              deploy and restart these (none named: all four)
 #        ./deploy --if-stale [stats] [wsl] [win] [srv]   only those not running this version
+#        ./deploy --build [...]                         first build the page and copy it to the wsl
+#        backend's dist/ (no restart: it reads dist/ per request); alone, nothing else. Only when
+#        the user asks for a build.
 # A restart cuts that backend's running turns.
 # FORCE_DEPLOY=1 (the page's Run button, ctrl-click; ./run passes it on) makes rsync copy every file,
 # not only those whose size or time differ.
@@ -25,6 +29,10 @@ exec > >(tee --output-error=warn-nopipe /dev/null) 2>&1
 # ends with its own, or for the hosts --if-stale runs as their own processes: it comes once, at the end.
 [ -n "${DEPLOY_NESTED:-}" ] || trap 'echo; echo "====== ENDED ======"' EXIT
 cd "$(dirname "$0")"
+BUILD=
+args=()
+for arg in "$@"; do if [ "$arg" = --build ]; then BUILD=1; else args+=("$arg"); fi; done
+set -- "${args[@]}"
 [ -z "${FORCE_DEPLOY:-}" ] || rsync() { command rsync --ignore-times "$@"; }
 STARTED=$(date +%s.%N) # the stamp's time: see stamp
 # The Run button runs this under the WSL backend's systemd service, whose PATH has none of
@@ -156,6 +164,15 @@ wait_up() {
   return 1
 }
 
+if [ -n "$BUILD" ]; then
+  echo "== page build =="
+  npm run build
+  mkdir -p "$WSL_DIR"
+  rsync -a --delete dist "$WSL_DIR/"
+  echo "== page built and copied to $WSL_DIR/dist (http://localhost:7310)"
+  [ $# -gt 0 ] || exit 0
+fi
+
 if [ "${1:-}" = "--if-stale" ]; then
   shift
   HOSTS=("$@")
@@ -197,9 +214,9 @@ for host in "${HOSTS[@]}"; do
     ;;
   wsl)
     echo "== WSL =="
-    npm run build
     mkdir -p "$WSL_DIR"
-    rsync -a --delete "${FILES[@]}" dist "$WSL_DIR/"
+    # Not dist: --build alone builds and copies it. Naming only these keeps --delete out of dist.
+    rsync -a --delete "${FILES[@]}" "$WSL_DIR/"
     copy_pty -a "$WSL_DIR"
     echo "$VERSION" > "$WSL_DIR/version"
     # A system unit, not a user one: everything here runs as root, and a user unit would need

@@ -11,13 +11,21 @@
 # it outlives this script and whatever started it: a terminal, or a Claude session that would
 # otherwise sit waiting on it as a background task. The script waits for vite's ready line, prints
 # the log so far, and exits: with 1 if a host failed or vite didn't come up, so the Run dialog says so.
+# The built page (port 7310) is left as it is unless --build is given: ./deploy --build first, as
+# a step of its own. The rest of the arguments go to vite.
 cd "$(dirname "$0")"
 vite="$PWD/node_modules/.bin/vite"
 # The last thing printed, so deploy is told to leave it to this script.
 trap 'echo; echo "====== ENDED ======"' EXIT
+build=0
+args=()
+for arg in "$@"; do if [[ $arg == --build ]]; then build=1; else args+=("$arg"); fi; done
 # A failed host still lets the page start, but the exit code says so (the Run dialog shows "failed").
+built=0
+[[ $build == 0 ]] || DEPLOY_NESTED=1 ./deploy --build || built=1
 if [[ $FORCE_DEPLOY == 1 ]]; then DEPLOY_NESTED=1 ./deploy; else DEPLOY_NESTED=1 ./deploy --if-stale; fi
 deployed=$?
+[[ $built == 0 ]] || deployed=1
 if [[ $RESTART_VITE == 1 ]] && pkill -f "$vite"; then
   for _ in {1..25}; do pgrep -f "$vite" >/dev/null || break; sleep 0.2; done
 fi
@@ -26,7 +34,7 @@ if pgrep -f "$vite" >/dev/null; then
   exit $deployed
 fi
 # Started by its absolute path, so its command line is what the pgrep and pkill above look for.
-setsid nohup "$vite" "$@" > vite.log 2>&1 < /dev/null &
+setsid nohup "$vite" "${args[@]}" > vite.log 2>&1 < /dev/null &
 for _ in {1..100}; do
   grep -qE "Local:|rror" vite.log && break
   kill -0 $! 2>/dev/null || break

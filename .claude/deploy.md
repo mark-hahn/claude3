@@ -8,8 +8,12 @@ these rules for other projects: change it with them.
 
 - It runs `src/tipText.check.mjs` first and deploys nothing when that fails. Its `!!` lines under
   `!! src/tipText.check.mjs failed:` make the page's run-error dialog offer Fix it (`TIP_FAIL`).
-- It copies `package.json server shared` (+ `dist` for wsl) and node-pty's runtime parts
-  (`copy_pty`). The Linux `pty.node` built here also runs on hahnca.com (glibc 2.39). On Windows
+- It copies `package.json server shared` and node-pty's runtime parts (`copy_pty`). The page is
+  built only with `--build`, and only when the user asks: it builds and copies `dist` to the wsl
+  backend, with no restart; `./deploy --build` alone does nothing else, and `./run --build` runs it
+  before its own deploy. Otherwise the wsl backend keeps serving the
+  old build at 7310 and puts a Stale page dialog in it when a file listed in `dist/source.json`
+  (written by vite.config.ts's `sourceList`) has changed in the repo (`stalePage`). The Linux `pty.node` built here also runs on hahnca.com (glibc 2.39). On Windows
   they are copied only after the old backend is stopped, since it holds the DLLs.
 - Each copy is stamped with a `version` file, the hash of `server/` and `shared/`, which the
   backend answers at `GET /version`. `--if-stale` redeploys only hosts that don't answer with the

@@ -56,7 +56,7 @@
 //   GET  /version             -> the deployed version, the hash ./deploy wrote ("dev" in the repo)
 //   GET  anything else         -> the built page in dist/, when there is one (the WSL backend's)
 import { execFile, spawn } from "child_process";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import * as fs from "fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "http";
 import * as os from "os";
@@ -1480,16 +1480,50 @@ async function snips(text: unknown, key = ""): Promise<{ text: string }> {
 
 const MIME: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json" };
 
+// Why the built page (dist/, only ./deploy --build or ./run --build makes it) is out of date, or
+// "" when it isn't: the repo files its build listed in dist/source.json (vite.config.ts), each
+// hashed again here. Changed or gone is stale.
+function stalePage(): string {
+  let source: { repo: string; built: number; files: Record<string, string> };
+  try {
+    source = JSON.parse(fs.readFileSync(path.join(DIST, "source.json"), "utf8")) as typeof source;
+  } catch {
+    return "It has no dist/source.json, so it was built before builds listed their sources and may be out of date.";
+  }
+  const changed = Object.entries(source.files)
+    .filter(([file, hash]) => {
+      try {
+        return createHash("sha1").update(fs.readFileSync(path.join(source.repo, file))).digest("hex") !== hash;
+      } catch {
+        return true; // gone
+      }
+    })
+    .map(([file]) => file);
+  if (!changed.length) return "";
+  const more = changed.length > 20 ? `\nand ${changed.length - 20} more` : "";
+  return `Built ${new Date(source.built).toLocaleString()}. Changed in ${source.repo} since:\n${changed.slice(0, 20).join("\n")}${more}`;
+}
+
 function serveStatic(req: IncomingMessage, res: ServerResponse): void {
   const wanted = path.join(DIST, decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname));
   // Unknown paths (and anything climbing out of dist) get the page itself, the SPA fallback.
-  const file = wanted.startsWith(DIST + path.sep) && fs.existsSync(wanted) && fs.statSync(wanted).isFile() ? wanted : path.join(DIST, "index.html");
+  const page = path.join(DIST, "index.html");
+  const file = wanted.startsWith(DIST + path.sep) && fs.existsSync(wanted) && fs.statSync(wanted).isFile() ? wanted : page;
   fs.readFile(file, (error, data) => {
     if (error) {
-      res.writeHead(404).end("No built page here: run vite, or deploy dist/.");
+      res.writeHead(404).end("No built page here: run vite, or ./run --build.");
       return;
     }
-    res.writeHead(200, { "Content-Type": MIME[path.extname(file)] ?? "application/octet-stream" }).end(data);
+    // A stale build gets a modal dialog saying so, ahead of the page's own script.
+    const stale = file === page ? stalePage() : "";
+    const warning = `<dialog id="stale-page" style="font-size:14px;max-width:600px;padding:16px;border:1px solid #888;border-radius:4px;color:#000;background:#fff">` +
+      `<p style="margin:0 0 10px;font-weight:bold">Stale page</p>` +
+      `<p style="margin:0 0 10px">This is the built copy of the page (port 7310), and its source has changed since the build.</p>` +
+      `<pre style="white-space:pre-wrap;word-break:break-word;user-select:text;margin:0 0 12px;font-size:14px">${stale.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>` +
+      `<p style="margin:0 0 12px">The live page, with hot update, is http://localhost:5310. ./run --build rebuilds this one.</p>` +
+      `<form method="dialog"><button autofocus style="padding:3px 10px;font-size:14px">OK</button></form></dialog>` +
+      `<script>document.getElementById("stale-page").showModal()</script>`;
+    res.writeHead(200, { "Content-Type": MIME[path.extname(file)] ?? "application/octet-stream" }).end(stale ? data.toString().replace("</body>", () => `${warning}</body>`) : data);
   });
 }
 

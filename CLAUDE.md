@@ -15,6 +15,8 @@
 - never do a `find / ...`, it is too slow
 - when a claude chat is in ask mode instead of agent mode and i give you instructions that include writing or changing something that means i made a mistake -- stop and tell me to use agent mode
 - don't clean up debug logging until i tell you to
+- don't build the page (port 7310) until i say to; then `./deploy --build` builds it and copies it to
+  the wsl backend, deploying nothing else
 - don't deploy anything -- i will deploy before i test (`./deploy` copies the backend to the three hosts and restarts it; `./run` does the same for any host whose server code is out of date)
 - when i say to save a rule, add it to CLAUDE.md
 - Architecture note: `.claude/architecture.md` (read for orientation; keep it current).

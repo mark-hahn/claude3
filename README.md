@@ -8,5 +8,6 @@ host (WSL, Windows, hahnca.com); the hosts are in `shared/config.ts`, and each b
 - `npm run build`: type-check page and server, build the page to `dist/`
 - `npm test`: the renderer's self-check
 - `./deploy [--if-stale] [wsl] [win] [srv]`: copy the backend to its hosts and (re)start it there
+- `./deploy --build`: build the page and copy it to the wsl backend (http://localhost:7310), nothing else; `./run --build` does it before its deploy. Neither builds it otherwise
 
 See `.claude/architecture.md` for how it fits together.
