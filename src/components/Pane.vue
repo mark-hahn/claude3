@@ -580,8 +580,8 @@ async function fork(count: number, turnId: string): Promise<void> {
   }
 }
 
-// What the pane's draft (no session yet) will start on: the backend's own pick for a new session.
-const draftModel = computed(() => autoModel(quotaUse.value, now.value));
+// What the pane's draft (no session yet) will start on: the backend's own pick for a new session (its newSessionModel).
+const draftModel = computed(() => modelPicks[props.tab.host]?.defaultModel ?? autoModel(quotaUse.value, now.value));
 
 // The model button steps S, O, M, F, N; the plan button turns plan mode on (P) or off (-). The backend keeps
 // both with the session and sends it back, so the labels follow the session.

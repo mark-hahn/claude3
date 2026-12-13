@@ -9,8 +9,9 @@ import { say } from "./say.ts";
 export const authNeeded = reactive<Record<HostName, boolean>>({ wsl: false, win: false, srv: false });
 // The account's plan use, the newest reading any backend sent, for every footer.
 export const quotaUse = ref<QuotaUse | null>(null);
-// Each backend's model list and Default as it last sent them (the footer's model button hover): the
-// hosts' CLIs list the models under different names, so one host's pick can't stand for another's.
+// Each backend's model list and Default Model as it last sent them (the footer's model button hover, a draft's
+// letter, the Models pane's Default Model): the hosts' CLIs list the models under different names, so one
+// host's pick can't stand for another's.
 export const modelPicks = reactive<Partial<Record<HostName, ModelList>>>({});
 
 async function answer<T>(host: HostName, res: Response): Promise<T> {

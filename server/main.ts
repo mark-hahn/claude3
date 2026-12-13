@@ -50,6 +50,7 @@
 //        speechmatics { month, rescan } -> { payload } (the tv project's Speechmatics spend)
 //        tokenEconomizer { month } -> { payload: TokenEconomizerSummary } (this host's ~/.tokeneconomizer monthly stats and learned state)
 //        models {} -> { payload: ModelList + contextTokens, limitsError, agy: { rows, error } } (the CLI's model list asked fresh, and agy's)
+//        defaultModel { model } -> {} (the Models pane's Default Model, as TURN_MODELS: what a new session starts on, kept in ~/.claude3/default-model)
 //        login -> { url } (starts this host's `claude auth login`) | loginCode { code } -> {} | loginCancel -> {}
 //        loginResult -> { done, account, error } (the page polls this; error is "" on success)
 //        fakeAuthNeeded -> {} (a test: raises this host's expired-login flag)
@@ -307,7 +308,10 @@ function statuses(project: Project): Record<string, RunningStatus> {
 let models: ModelMap = {};
 let modelNames: Record<string, string> = {};
 let modelIds: Record<string, string> = {};
-const modelPick = (): ModelList => ({ models, names: modelNames, ids: modelIds });
+// The Models pane's Default Model, kept per host; absent (never picked here), new sessions follow autoModel.
+const DEFAULT_MODEL_FILE = path.join(DATA_DIR, "default-model");
+let defaultModel = TURN_MODELS.find((model) => fs.existsSync(DEFAULT_MODEL_FILE) && model === fs.readFileSync(DEFAULT_MODEL_FILE, "utf8").trim());
+const modelPick = (): ModelList => ({ models, names: modelNames, ids: modelIds, defaultModel });
 function setModels(list: ModelList): void {
   ({ models, names: modelNames, ids: modelIds } = list);
   broadcast({ type: "modelPick", pick: modelPick() });
@@ -332,9 +336,9 @@ const runs = new Map<string, Promise<void>>();
 // agyUsage: each reading also takes the Google plan's use of Gemini from this host's agy, for the Gemini graphs.
 const quota = new QuotaService(DATA_DIR, DATA_DIR, log, agyUsage);
 
-// The newest reading sent to the pages: what a new session's model is picked from (autoModel).
+// The newest reading sent to the pages: what a new session's model is picked from (autoModel) while there is no defaultModel.
 let lastUse: QuotaUse | null = null;
-const newSessionModel = (): ClaudeSession["model"] => autoModel(lastUse, Date.now());
+const newSessionModel = (): ClaudeSession["model"] => defaultModel ?? autoModel(lastUse, Date.now());
 
 // A session not yet used keeps following the pick, so its footer shows what its first prompt will run on:
 // every empty one whose model button was never clicked (modelFixed) is set again at each reading.
@@ -885,6 +889,18 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
     const contextTokens = await quota.modelLimits().catch((error) => { limitsError = errorText(error); return {} as Record<string, number>; });
     setModels(list);
     return { payload: { ...modelPick(), contextTokens, limitsError, agy: await agyList } };
+  }
+  if (name === "defaultModel") {
+    const model = TURN_MODELS.find((entry) => entry === body.model);
+    if (!model) {
+      throw new Error(`Unknown model ${String(body.model)}.`);
+    }
+    fs.writeFileSync(DEFAULT_MODEL_FILE, model);
+    defaultModel = model;
+    broadcast({ type: "modelPick", pick: modelPick() });
+    // Empty sessions whose model button was never clicked move to it now, as they would at a quota reading.
+    repickModels();
+    return {};
   }
   if (name === "cliVersion") {
     return await new Promise<{ version: string }>((resolve) => {

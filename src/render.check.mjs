@@ -1,7 +1,7 @@
 // Self-check for the markdown renderer, answer text and trash-list picking ported from claude2: `node src/render.check.mjs`.
 // The ports un-doubled every backslash of claude2's template-literal source, so a missed one shows here.
 import assert from "node:assert/strict";
-import { AUTH_FAILED, autoModel, awaitingPlan, compactLimit, defaultContextWindow, geminiCreditSpend, imageNote, modelChoice, olderCli, quotaSpend, shortModel, sortModels, turnModelCode, typedPrompt } from "../shared/types.ts";
+import { AUTH_FAILED, autoModel, awaitingPlan, compactLimit, defaultContextWindow, geminiCreditSpend, imageNote, modelChoice, modelPickLabel, olderCli, quotaSpend, shortModel, sortModels, turnModelCode, typedPrompt } from "../shared/types.ts";
 import { extraBlankLines, headingEnter, joinLines } from "./blankLines.ts";
 import { cropRect } from "./cropRect.ts";
 import { modifiedLine } from "./diffLine.ts";
@@ -99,6 +99,10 @@ import * as path from "node:path";
   // The reading of 2026-12-10 20:29 UTC: Claude -33.6 (5h), -46.5 (7d); Gemini -10.6 (5h), +13.9 (7d).
   const live = { at: 1796934581142, windows: [{ pct: 3, resetsAt: 1796946000 }, { pct: 49, resetsAt: 1796961600 }, { pct: 53, resetsAt: 1796961600 }], spentUsd: 48.66, gemini: [{ pct: 24.2, resetsAt: 1796946309 }, { pct: 27.4, resetsAt: 1797457532 }] };
   assert.equal(autoModel(live, live.at), "opus");
+  // The Models pane's Default Model list, in the user's own example's form.
+  assert.equal(modelPickLabel("opus"), "O: Opus / xhigh / advisor Fable");
+  assert.equal(modelPickLabel("medium"), "M: Fable / medium");
+  assert.equal(modelPickLabel("neon"), "N: Gemini 4 Neon / xhigh");
 }
 
 // Always a session open: Clean lands before the card is made, a burst of events makes one card,

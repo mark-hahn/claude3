@@ -115,7 +115,8 @@ export interface ClaudeSession {
   // The footer's model button (S, O, M, F, N); see modelChoice. Absent, on a session from before 2026-12-09, is opus.
   model?: TurnModel;
   // The model button was clicked or a prompt sent: the model is the user's now. Until then an empty
-  // session's model follows autoModel at every quota reading (server/main.ts's sendQuota).
+  // session's model follows its host's Default Model, or with none autoModel at every quota reading
+  // (server/main.ts's newSessionModel and repickModels).
   modelFixed?: boolean;
   // agy's own id for this session's Gemini conversation (server/agy.ts). Absent until an N turn runs,
   // and again after a /clear or a fork that dropped Gemini turns: the next N turn then starts a new one.
@@ -129,6 +130,9 @@ export interface ModelList {
   models: ModelMap;
   names: Record<string, string>;
   ids: Record<string, string>;
+  // The host's Default Model (the Models pane's list): what a new session starts on. Absent, never picked
+  // on that host, new sessions follow autoModel. Only the backend's modelPick sets it, never the CLI's list.
+  defaultModel?: TurnModel;
 }
 
 // A model value or id as shown on the page: no "claude-" prefix, no date suffix (a number past 100).
@@ -195,6 +199,14 @@ export function modelChoice(pick: TurnModel | undefined, names: Record<string, s
   const advisor = model === "fable" ? "" : "fable";
   const name = (value: string) => names[value] || value;
   return { model, effort, advisor, title: `${name(model)} ${effort}, ${advisor ? "advisor " + name(advisor) : "no advisor"}` };
+}
+
+// A pick as the Models pane's Default Model list shows it, in the bar hover's order: "O: Opus / xhigh / advisor Fable",
+// "N: Gemini 4 Neon / xhigh". Plain names, so no version.
+export function modelPickLabel(pick: TurnModel): string {
+  const { model, effort, advisor } = modelChoice(pick);
+  const name = (value: string) => value.split("-").map((word) => word[0].toUpperCase() + word.slice(1)).join(" ");
+  return `${pick[0].toUpperCase()}: ${[name(model), effort, advisor && "advisor " + name(advisor)].filter(Boolean).join(" / ")}`;
 }
 
 export const defaultContextWindow = (model: string): number => (isGemini(model) ? NEON_CONTEXT_WINDOW : DEFAULT_CONTEXT_WINDOW);
@@ -332,7 +344,7 @@ export function paceScores(use: QuotaUse, nowMs: number): { claude: (number | nu
   };
 }
 
-// What a new session starts on (the user, 2026-12-10): of Claude and Gemini, the one further from running
+// What a new session starts on while its host has no Default Model (ModelList.defaultModel; the user, 2026-12-10): of Claude and Gemini, the one further from running
 // over, each judged by the worse of its 5h and 7d scores. N when Gemini's is the lower, else O (a tie too).
 // Never F: a Fable turn spends Claude's 5h and 7d windows as well as its own, so it is never further from a
 // limit than O. Fable's window stays out of Claude's score: O's advisor hardly moves it (1 point over 358

@@ -5,8 +5,8 @@
 // The script uses element ids, looked up inside this pane: every tab with it open has its own.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { HOSTS, type HostName, type Tab } from "../../shared/config.ts";
-import { geminiCreditSpend, olderCli, shortModel, type TokenEconomizerRepo, type TokenEconomizerSummary, type TokenEconomizerTotals } from "../../shared/types.ts";
-import { post, postHost } from "../api.ts";
+import { geminiCreditSpend, modelPickLabel, olderCli, shortModel, TURN_MODELS, type TurnModel, type TokenEconomizerRepo, type TokenEconomizerSummary, type TokenEconomizerTotals } from "../../shared/types.ts";
+import { modelPicks, post, postHost } from "../api.ts";
 import { say } from "../say.ts";
 import { checkModels, modelsChanged, modelsChanges, type ModelRow } from "../modelsWatch.ts";
 
@@ -297,8 +297,8 @@ async function request(action: string, data: Record<string, unknown>): Promise<R
   }
 }
 
-// The Models view: what this host's CLI lists now, asked each time it opens. Read-only: claude3 has
-// no presets, so claude2's Show, Preset and Alias columns have nothing to act on here.
+// The Models view: what this host's CLI lists now, asked each time it opens, and under it the Default Model.
+// claude3 has no presets, so claude2's Show, Preset and Alias columns have nothing to act on here.
 const view = ref<"quota" | "models">("quota");
 watch(() => props.active && view.value === "quota", (shown) => {
   if (!shown) teNotes.value?.close();
@@ -308,6 +308,18 @@ const modelsNote = ref("");
 const cliVersions = ref<Partial<Record<HostName, string>>>({});
 const olderHosts = computed(() => olderCli(cliVersions.value));
 // The whole table is for reference: what a turn runs on is hardwired (shared/types.ts's modelChoice).
+// The Default Model is what a new session starts on, set on every host at once. Shown is this tab's host's,
+// blank while it has none (new sessions there follow autoModel).
+// ponytail: a host down at the change keeps its old default; pick again once it is back.
+async function setDefaultModel(select: HTMLSelectElement): Promise<void> {
+  const model = select.value as TurnModel;
+  const hosts = Object.keys(HOSTS) as HostName[];
+  const results = await Promise.allSettled(hosts.map((host) => postHost(host, "defaultModel", { model })));
+  const failed = hosts.flatMap((host, index) => { const result = results[index]; return result.status === "rejected" ? [`${host}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`] : []; });
+  // A refusal here changes nothing Vue sees, so the select is put back by hand to what this host holds.
+  select.value = modelPicks[props.tab.host]?.defaultModel ?? "";
+  if (failed.length) void say("The Default Model wasn't set on every host:\n" + failed.join("\n"));
+}
 // Asks every host (src/modelsWatch.ts), which also counts the pane as seen, clearing its light red; this tab's host fills the table.
 async function openModels(): Promise<void> {
   view.value = "models";
@@ -821,6 +833,7 @@ onBeforeUnmount(() => {
         <tbody><tr v-for="row in modelRows" :key="(row.agy ? 'agy ' : '') + row.model"><td>{{ row.agy ? row.model : shortModel(row.model) }}</td><td>{{ row.name }}</td><td>{{ row.effort }}</td><td>{{ row.tokens }}</td></tr></tbody>
       </table>
       <div>{{ modelsNote }}</div>
+      <label class="default-model">Default Model <select :value="modelPicks[tab.host]?.defaultModel ?? ''" aria-label="Default Model" data-help="Settings Default Model" @change="setDefaultModel($event.target as HTMLSelectElement)"><option v-for="pick in TURN_MODELS" :key="pick" :value="pick">{{ modelPickLabel(pick) }}</option></select></label>
     </div>
     <Teleport to="body">
       <dialog ref="teNotes" class="te-notes-pop">
@@ -911,6 +924,8 @@ onBeforeUnmount(() => {
 .settings .models-view table { border-collapse: collapse; margin-bottom: 8px; }
 .settings .models-view td, .settings .models-view th { padding: 3px 20px 3px 0; text-align: left; vertical-align: top; white-space: nowrap; }
 .settings .models-view th { font-weight: 600; }
+.settings .models-view .default-model { display: block; margin-top: 8px; font-size: 14px; font-weight: 600; }
+.settings .models-view .default-model select { margin-left: 8px; font-size: 14px; font-weight: 400; color: #000; }
 .settings .empty, .settings .error { border: 1px dashed var(--border); border-radius: 8px; padding: 18px; }
 .settings .error { background: #fdecec; border-style: solid; }
 .settings .error[hidden] { display: none; }
