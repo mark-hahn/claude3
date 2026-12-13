@@ -3,6 +3,7 @@
 //   GET  /events               -> server-sent events (StreamEvent) for all this host's projects: the list, then each one's full state
 //   POST /api/<action>         body: { tab, sessionId?, ... } -> JSON (tab is the project's id; the actions about the host ignore it)
 //        folders { path, files? } -> { path, file?, entries: [{ name, path, file? }] } (the folders in a folder, and with files its files; path is "" when it isn't one, or with files the file's own path)
+//        busy -> { projects: [{ label, path }] } (those with a session running, which a restart would cut: ./deploy asks before restarting this backend)
 //        attachFile { path } -> { name, path, size, mtime, kind, dataUri } (a file for a prompt: "image", "pdf" or "text"; anything else is refused)
 //        listFiles { paths } -> { listings: { [folder]: entries | null } } | findFile { root, text, nodeModules } -> { paths } | readFile { path, known? } -> { mtime, text? }
 //        saveFile { path, text, mtime } -> { mtime } | { conflict } | newFile { folder, dir? } | renamePath { path, name } -> { path } | deletePath { path }
@@ -201,8 +202,11 @@ async function createProject(label: string, wanted: string): Promise<object> {
   return {};
 }
 
+// A turn going, or a CLI process still alive (a restart of this backend would kill it).
+const hasRun = (project: Project): boolean => project.sessions.some((session) => runs.has(session.id) || runner.isRunning(session.id) || agy.isRunning(session.id));
+
 function refuseIfRunning(project: Project, what: string): void {
-  if (Object.values(statuses(project)).some((status) => status.active) || project.sessions.some((session) => runs.has(session.id))) {
+  if (hasRun(project)) {
     throw new Error(`${project.tab.label} has a session running, so it can't be ${what}.`);
   }
 }
@@ -827,6 +831,9 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
   }
   if (name === "folders") {
     return await folders(String(body.path ?? ""), body.files === true);
+  }
+  if (name === "busy") {
+    return { projects: [...projects.values()].filter(hasRun).map((project) => ({ label: project.tab.label, path: project.tab.path })) };
   }
   if (name === "createProject") {
     return await createProject(String(body.label ?? "").trim(), String(body.path ?? ""));

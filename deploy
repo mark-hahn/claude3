@@ -17,7 +17,8 @@
 #        ./deploy --build [...]                         first build the page and copy it to the wsl
 #        backend's dist/ (no restart: it reads dist/ per request); alone, nothing else. Only when
 #        the user asks for a build.
-# A restart cuts that backend's running turns.
+# A restart cuts that backend's running turns, so a backend where another project has a session
+# running is refused (busy), and the deploy exits 1.
 # FORCE_DEPLOY=1 (the page's Run button, ctrl-click; ./run passes it on) makes rsync copy every file,
 # not only those whose size or time differ.
 set -euo pipefail
@@ -83,6 +84,17 @@ running() {
   win) (cd /mnt/c && /mnt/c/Windows/System32/curl.exe -s -m 3 http://localhost:7311/version | tr -d '\r') || true ;;
   srv) curl -s -m 3 "http://$REMOTE:7312/version" || true ;;
   esac
+}
+
+# The names of the projects with a session running on the host's backend, other than this repo's
+# own: a restart would cut them. Empty when nothing answers, or for a backend from before `busy`
+# (it answers 400, which -f drops).
+busy() {
+  case $1 in
+  wsl) curl -sf -m 3 -d '{}' http://localhost:7310/api/busy ;;
+  win) (cd /mnt/c && /mnt/c/Windows/System32/curl.exe -sf -m 3 -d '{}' http://localhost:7311/api/busy) ;;
+  srv) curl -sf -m 3 -d '{}' "http://$REMOTE:7312/api/busy" ;;
+  esac | node -e 'try { const { projects } = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(projects.filter((p) => p.path !== process.cwd()).map((p) => p.label).join(", ")); } catch {}' || true
 }
 
 # pm2's restart output is a 13-column table that wraps in the page's deploy dialog: keep its
@@ -197,6 +209,17 @@ fi
 
 HOSTS=("$@")
 [ ${#HOSTS[@]} -gt 0 ] || HOSTS=("${ALL[@]}")
+
+# No backend restarts while another project has a session running on it, since that would cut it
+# (FORCE_DEPLOY too). Every host is asked before any is touched. Under --if-stale each stale host is
+# its own run, so only the busy ones are skipped, as failed hosts.
+blocked=0
+for host in "${HOSTS[@]}"; do
+  [ "$host" != stats ] || continue
+  names=$(busy "$host")
+  [ -z "$names" ] || { echo "!! $host backend not restarted: a session is running in $names, and the restart would cut it. Deploy again once it has finished or been stopped."; blocked=1; }
+done
+[ $blocked = 0 ] || exit 1
 
 for host in "${HOSTS[@]}"; do
   sync_skills "$host"

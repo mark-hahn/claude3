@@ -18,6 +18,10 @@ these rules for other projects: change it with them.
 - Each copy is stamped with a `version` file, the hash of `server/` and `shared/`, which the
   backend answers at `GET /version`. `--if-stale` redeploys only hosts that don't answer with the
   repo's hash.
+- Before restarting a backend it asks it (`POST /api/busy`) for projects with a session running,
+  less the repo's own folder, and refuses that host (`!!`, exit 1) when there is one, since the
+  restart would cut those turns. Plain `./deploy` asks every host first and touches none; under
+  `--if-stale` a busy host is skipped like a failed one. No override, ctrl-click included.
 - A failed host leaves `.deployed` unstamped and makes `--if-stale`, and so `run`, exit 1. A run
   over named hosts (`./deploy wsl`) stamps only when `all_current` finds every host on this
   version. The stamp's time is set back to when the script started, so a file saved while it ran
