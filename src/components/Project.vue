@@ -371,8 +371,9 @@ function fakeExpiry(): void {
   void postHost(props.tab.host, "fakeAuthNeeded", {}).catch(report);
 }
 
-// A long press renames; a plain click opens; alt-click copies the name. On the trash list every
-// click opens the card, whatever the modifier; alt there also copies and leaves the picks alone.
+// A long press renames; a plain click opens; alt-click copies the name; ctrl-click also sets its
+// time to now. On the trash list every click opens the card, whatever the modifier; alt there also
+// copies and leaves the picks alone, and ctrl picks instead of setting the time.
 let pressTimer = 0;
 let renamed = false;
 function press(session: ClaudeSession, event: PointerEvent): void {
@@ -393,6 +394,7 @@ function clickCard(session: ClaudeSession, event: MouseEvent): void {
     copy(session.name || "", event.currentTarget as HTMLElement);
     if (!showTrash.value) return;
   }
+  if (event.ctrlKey && !showTrash.value && !renamed) void post(props.tab, "touch", { sessionId: session.id }).catch(report);
   // The open card moves on from its pane's current hit; any other card starts at its first.
   if (searchText.value && !renamed) {
     void stepSearch(session.id, session.id !== selectedId.value);

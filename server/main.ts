@@ -16,7 +16,7 @@
 //        capture { hideWindow } -> { dataUri } (a shot of the desktop; laptop backends only)
 //        openUrl { url } -> {} (an http(s) address in the Windows default browser, through explorer.exe; laptop backends only)
 //        image { turnId, index } -> { dataUri } (a sent picture)
-//        stop | rename { name } | trash { trashed } | ctx -> { table }
+//        stop | rename { name } | trash { trashed } | touch (updatedAt to now) | ctx -> { table }
 //        fork { turnId } -> { warning } (copy the session, then drop every run after that one; warning is "" when Claude's transcript went along)
 //        new { keep } -> { session } (an empty "New session"; sweeps other empty ones, as discard does)
 //        discard { keep } -> {} (drop every session with no turns, except the ids in keep)
@@ -1122,6 +1122,9 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
         throw new Error(`This session came from the deleted project ${session.fromProject} and stays in the trash.`);
       }
       session.trashed = body.trashed === true;
+      break;
+    case "touch":
+      session.updatedAt = Date.now();
       break;
     case "model":
       if (!TURN_MODELS.some((model) => model === body.model)) {

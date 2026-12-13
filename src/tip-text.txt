@@ -205,6 +205,7 @@ Click: end the search and leave the trash list.
 Click: open the session (during a search: step to its next hit).
 Long press: rename it.
 Alt-click: copy its name.
+Ctrl-click: open it and set its time to now, moving it to the top.
 Prefix (S:, O:, M:, F:, N:): the model used for the first prompt in the session.
 "From <name> project.": a session moved here when that project was deleted. It stays in the trash for good: no R, and it can't be forked.
 On the trash list: click picks just it, ctrl-click adds or drops it, shift-click adds a run.
