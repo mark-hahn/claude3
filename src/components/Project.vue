@@ -67,6 +67,7 @@ const connected = ref(false);
 const editingId = ref("");
 const editName = ref("");
 const pane = ref<InstanceType<typeof Pane>>();
+const sessionList = ref<HTMLElement>();
 
 const selected = computed(() => {
   void version.value;
@@ -94,6 +95,15 @@ const visible = computed(() => {
   // Newest first by the time each card shows; in a search the trashed ones after the rest (at the user's asking).
   return sessions.filter(listed).sort((a, b) => (searchText.value ? Number(a.trashed) - Number(b.trashed) : 0) || b.updatedAt - a.updatedAt);
 });
+// The card a ctrl-click set the time of. The list scrolls to the top once it shows that card first,
+// not when the post answers: the session event can land after the answer, and scroll anchoring
+// would then keep the old top card in view with the moved one just above it.
+let toTop = "";
+watch(visible, (list) => {
+  if (!toTop || list[0]?.id !== toTop) return;
+  toTop = "";
+  sessionList.value?.scrollTo({ top: 0 });
+}, { flush: "post" });
 // For the Git popup's arrows: the active sessions' names, newest first, the unnamed skipped.
 const sessionNames = computed(() => {
   void version.value;
@@ -394,7 +404,10 @@ function clickCard(session: ClaudeSession, event: MouseEvent): void {
     copy(session.name || "", event.currentTarget as HTMLElement);
     if (!showTrash.value) return;
   }
-  if (event.ctrlKey && !showTrash.value && !renamed) void post(props.tab, "touch", { sessionId: session.id }).catch(report);
+  if (event.ctrlKey && !showTrash.value && !renamed) {
+    toTop = session.trashed ? "" : session.id;
+    void post(props.tab, "touch", { sessionId: session.id }).catch((error) => ((toTop = ""), report(error)));
+  }
   // The open card moves on from its pane's current hit; any other card starts at its first.
   if (searchText.value && !renamed) {
     void stepSearch(session.id, session.id !== selectedId.value);
@@ -531,7 +544,7 @@ onBeforeUnmount(() => {
         <div v-if="!connected" class="offline">No answer from the {{ tab.host }} backend at {{ HOSTS[tab.host].url }}. Retrying.</div>
         <div v-if="expired" class="offline">Authorization expired on {{ expired }}. Click Re-Auth to sign in again.</div>
       </div>
-      <div class="sessions">
+      <div ref="sessionList" class="sessions">
         <div v-if="searchText ? !visible.some(matches) : !visible.length" class="empty">{{ searchText ? "No matches" : showTrash ? "Trash is empty" : "No sessions yet" }}</div>
         <div
           v-for="session in visible"
