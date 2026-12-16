@@ -82,13 +82,19 @@ function monthBounds(back: number): { start: number; end: number; key: string; l
 }
 
 const teMonthLabel = computed(() => monthBounds(creditMonth.value).label);
+const teOlder = computed(() => {
+  const { key } = monthBounds(creditMonth.value);
+  return teHosts.some((host) => {
+    const first = teByHost.value[host]?.data?.earliestMonth;
+    return Boolean(first && first < key);
+  });
+});
 
-async function loadTe(showLoading = false): Promise<void> {
+// Asks the hosts only while its own view shows; openTe asks on the way in.
+async function loadTe(): Promise<void> {
+  if (view.value !== "te") return;
   const month = monthBounds(creditMonth.value).key;
   const seq = ++teSeq;
-  if (showLoading) {
-    teByHost.value = Object.fromEntries(teHosts.map((host) => [host, { ...teByHost.value[host], loading: true }])) as Record<HostName, TeEntry>;
-  }
   const results = await Promise.all(
     teHosts.map((host) =>
       postHost<{ payload: TokenEconomizerSummary }>(host, "tokenEconomizer", { month }).then(
@@ -103,7 +109,10 @@ async function loadTe(showLoading = false): Promise<void> {
     next[res.host] = { loading: false, error: res.error, data: res.data };
   }
   teByHost.value = next;
-  renderCredits();
+}
+function openTe(): void {
+  view.value = "te";
+  void loadTe();
 }
 
 const teFleet = computed(() => {
@@ -299,8 +308,8 @@ async function request(action: string, data: Record<string, unknown>): Promise<R
 
 // The Models view: what this host's CLI lists now, asked each time it opens, and under it the Default Model.
 // claude3 has no presets, so claude2's Show, Preset and Alias columns have nothing to act on here.
-const view = ref<"quota" | "models">("quota");
-watch(() => props.active && view.value === "quota", (shown) => {
+const view = ref<"quota" | "te" | "models">("quota");
+watch(() => props.active && view.value === "te", (shown) => {
   if (!shown) teNotes.value?.close();
 });
 const modelRows = ref<ModelRow[]>([]);
@@ -344,7 +353,7 @@ async function load(force: boolean): Promise<void> {
   // The first render asks for the current month itself; later loads refresh it, and only Update
   // makes the server rescan Speechmatics' job list instead of serving its copy.
   if (force || !loading) loadSpeechmatics(new Date().toISOString().slice(0, 7), force);
-  void loadTe(force);
+  void loadTe();
   render();
   const reply = await request("quota", { force });
   if (unmounted) return;
@@ -359,7 +368,7 @@ async function load(force: boolean): Promise<void> {
 // window match. apiCosts comes only with a full load, so it is kept.
 async function sync(): Promise<void> {
   if (!loading && !updating) {
-    void loadTe(false);
+    void loadTe();
     const reply = await request("quotaSync", { readAt: payload.readAt || 0, error: (payload.state && payload.state.error) || "" });
     if (unmounted) return;
     if (reply.ok && reply.payload && !updating) payload = Object.assign({}, payload, reply.payload);
@@ -427,7 +436,7 @@ function elapsed(at: number): string {
   return Math.floor(ageMs / 60000) + ":" + String(Math.floor((ageMs % 60000) / 1000)).padStart(2, "0");
 }
 
-// The month selector drives all four figures (Claude, Gemini, ASR, and TokenEconomizer).
+// The month selector drives all three figures (Claude, Gemini, ASR); the TokenEconomizer view shares its month.
 // Claude is the extra-usage dollars spent: the current month takes the live reading first;
 // otherwise, and for past months, the newest row in that month with a credits block.
 // Gemini sums drops in remaining Google One AI credits across the month at $0.01/credit.
@@ -437,11 +446,7 @@ function renderCredits(): void {
   if (!node) return;
   const rows = Array.isArray(payload.rows) ? payload.rows : [];
   const { start, end, key, label } = monthBounds(creditMonth.value);
-  const teOlder = teHosts.some((host) => {
-    const first = teByHost.value[host]?.data?.earliestMonth;
-    return Boolean(first && first < key);
-  });
-  const older = (rows.length > 0 && rows[0].at < start) || teOlder;
+  const older = rows.length > 0 && rows[0].at < start;
   const nav = '<span class="q-nav"><button data-month="older"' + (older ? "" : " disabled") + ">‹</button><span>" + label + '</span><button data-month="newer"' + (creditMonth.value === 0 ? " disabled" : "") + ">›</button></span>";
   const live = creditMonth.value === 0 && payload.state && payload.state.credits;
   let spent = live ? numeric(live.spentUsd) : null;
@@ -485,7 +490,7 @@ function creditsClick(event: MouseEvent): void {
   if (!button) return;
   creditMonth.value = Math.max(0, creditMonth.value + (button.dataset.month === "older" ? 1 : -1));
   renderCredits();
-  void loadTe(false);
+  void loadTe();
 }
 
 function money(value: number): string {
@@ -722,7 +727,7 @@ onBeforeUnmount(() => {
     <div class="title">
       <div class="title-row top">
         <!-- Tabs act as radio buttons. -->
-        <div class="tab-row"><button class="tab" :class="{ selected: view === 'quota' }" data-help="Settings Quotas" @click="view = 'quota'">Quotas</button><button class="tab" :class="{ selected: view === 'models', due: modelsChanged }" data-help="Settings Models" @click="openModels">Models</button></div>
+        <div class="tab-row"><button class="tab" :class="{ selected: view === 'quota' }" data-help="Settings Quotas" @click="view = 'quota'">Quotas</button><button class="tab" :class="{ selected: view === 'te' }" data-help="Settings TokenEconomizer" @click="openTe">TokenEconomizer</button><button class="tab" :class="{ selected: view === 'models', due: modelsChanged }" data-help="Settings Models" @click="openModels">Models</button></div>
         <div v-show="view === 'quota'" class="actions"><button id="q-update" data-help="Settings Update" @click="load(true)">Update</button><span id="q-age"></span></div>
         <button class="close" data-help="Settings Close" @click="emit('close')">Close</button>
       </div>
@@ -731,96 +736,96 @@ onBeforeUnmount(() => {
     <div id="q-error" v-show="view === 'quota'" class="error" hidden></div>
     <div v-show="view === 'quota'" class="quota-body" :class="{ single: !!expanded }">
       <div id="q-graphs" class="graphs"></div>
-      <section v-show="!expanded" class="te-section" data-help="Settings TokenEconomizer">
-        <div class="te-head">
-          <span class="te-title">TokenEconomizer — {{ teMonthLabel }}</span>
-          <button data-help="Settings TokenEconomizer Notes" @click="toggleTeNotes">Notes</button>
-        </div>
-        <div v-if="teFleet.hostsReady && teFleet.hasData" class="te-fleet">
-          <span><b>All hosts:</b></span>
-          <span v-if="teFleet.savedTokens" class="te-good">Saved: {{ fmtTok(teFleet.savedTokens) }} prompt tok</span>
-          <span v-if="teFleet.pruned" class="te-good">Tool pruning: {{ teFleet.pruned }} pruned<template v-if="teFleet.prunedReqs"> ({{ teFleet.prunedReqs }} reqs)</template></span>
-          <span v-if="teFleet.activeFacts || teFleet.formingFacts || teFleet.injectedSessions" class="te-good">Micro-skills: <template v-if="teFleet.activeFacts">{{ teFleet.activeFacts }} active</template><template v-if="teFleet.formingFacts"><template v-if="teFleet.activeFacts">, </template>{{ teFleet.formingFacts }} forming</template><template v-if="teFleet.injectedSessions"><template v-if="teFleet.activeFacts || teFleet.formingFacts"> · </template>injected {{ teFleet.injectedSessions }} sess</template></span>
-          <span v-if="teFleet.nudges || teFleet.aborts" class="te-good">Loop guard: {{ teLoopguardText(teFleet.nudges, teFleet.aborts) }}</span>
-          <span v-if="teFleet.overhead">Overhead: {{ fmtTok(teFleet.overhead) }} tok<template v-if="teFleet.proposerRuns || teFleet.judgeCalls"> ({{ [teFleet.proposerRuns ? `${teFleet.proposerRuns} proposer` : '', teFleet.judgeCalls ? `${teFleet.judgeCalls} judge` : ''].filter(Boolean).join(', ') }})</template></span>
-          <span v-if="teFleet.sessions || teFleet.active">Sessions: <template v-if="teFleet.sessions">{{ teFleet.sessions }} folded</template><template v-if="teFleet.active"><template v-if="teFleet.sessions"> (+{{ teFleet.active }} active)</template><template v-else>{{ teFleet.active }} active</template></template></span>
-        </div>
-        <div v-for="host in teHosts" :key="host" class="te-host">
-          <div class="te-host-head">
-            <span class="te-host-name">{{ host }}</span>
-            <template v-if="teByHost[host].data">
-              <span v-if="!teByHost[host].data!.installed" class="te-warn">not installed</span>
-              <template v-else>
-                <span>{{ teConfigLine(teByHost[host].data!) }}</span>
-                <span v-if="teCatalogLine(teByHost[host].data!)">{{ teCatalogLine(teByHost[host].data!) }}</span>
-              </template>
+    </div>
+    <section v-show="view === 'te'" class="te-section" data-help="Settings TokenEconomizer Stats">
+      <div class="te-head">
+        <div class="credits" data-help="Settings TokenEconomizer month" @click="creditsClick"><span class="q-nav"><button data-month="older" :disabled="!teOlder">‹</button><span>{{ teMonthLabel }}</span><button data-month="newer" :disabled="creditMonth === 0">›</button></span></div>
+        <button data-help="Settings TokenEconomizer Notes" @click="toggleTeNotes">Notes</button>
+      </div>
+      <div v-if="teFleet.hostsReady && teFleet.hasData" class="te-fleet">
+        <span><b>All hosts:</b></span>
+        <span v-if="teFleet.savedTokens" class="te-good">Saved: {{ fmtTok(teFleet.savedTokens) }} prompt tok</span>
+        <span v-if="teFleet.pruned" class="te-good">Tool pruning: {{ teFleet.pruned }} pruned<template v-if="teFleet.prunedReqs"> ({{ teFleet.prunedReqs }} reqs)</template></span>
+        <span v-if="teFleet.activeFacts || teFleet.formingFacts || teFleet.injectedSessions" class="te-good">Micro-skills: <template v-if="teFleet.activeFacts">{{ teFleet.activeFacts }} active</template><template v-if="teFleet.formingFacts"><template v-if="teFleet.activeFacts">, </template>{{ teFleet.formingFacts }} forming</template><template v-if="teFleet.injectedSessions"><template v-if="teFleet.activeFacts || teFleet.formingFacts"> · </template>injected {{ teFleet.injectedSessions }} sess</template></span>
+        <span v-if="teFleet.nudges || teFleet.aborts" class="te-good">Loop guard: {{ teLoopguardText(teFleet.nudges, teFleet.aborts) }}</span>
+        <span v-if="teFleet.overhead">Overhead: {{ fmtTok(teFleet.overhead) }} tok<template v-if="teFleet.proposerRuns || teFleet.judgeCalls"> ({{ [teFleet.proposerRuns ? `${teFleet.proposerRuns} proposer` : '', teFleet.judgeCalls ? `${teFleet.judgeCalls} judge` : ''].filter(Boolean).join(', ') }})</template></span>
+        <span v-if="teFleet.sessions || teFleet.active">Sessions: <template v-if="teFleet.sessions">{{ teFleet.sessions }} folded</template><template v-if="teFleet.active"><template v-if="teFleet.sessions"> (+{{ teFleet.active }} active)</template><template v-else>{{ teFleet.active }} active</template></template></span>
+      </div>
+      <div v-for="host in teHosts" :key="host" class="te-host">
+        <div class="te-host-head">
+          <span class="te-host-name">{{ host }}</span>
+          <template v-if="teByHost[host].data">
+            <span v-if="!teByHost[host].data!.installed" class="te-warn">not installed</span>
+            <template v-else>
+              <span>{{ teConfigLine(teByHost[host].data!) }}</span>
+              <span v-if="teCatalogLine(teByHost[host].data!)">{{ teCatalogLine(teByHost[host].data!) }}</span>
             </template>
-            <span v-else-if="teByHost[host].loading">Loading…</span>
-            <span v-else-if="teByHost[host].error" class="te-warn">{{ teByHost[host].error }}</span>
+          </template>
+          <span v-else-if="teByHost[host].loading">Loading…</span>
+          <span v-else-if="teByHost[host].error" class="te-warn">{{ teByHost[host].error }}</span>
+        </div>
+
+        <template v-if="teByHost[host].data?.installed">
+          <div v-for="(p, agent) in teByHost[host].data!.paused" :key="'pause-' + agent" class="te-warn">
+            Side calls paused for {{ agent }}: {{ p.reason || 'signed out' }}
+          </div>
+          <div v-if="teByHost[host].data!.errors.count" class="te-warn">
+            {{ teByHost[host].data!.errors.count }} error(s) in errors.log — latest: {{ teByHost[host].data!.errors.last }}
           </div>
 
-          <template v-if="teByHost[host].data?.installed">
-            <div v-for="(p, agent) in teByHost[host].data!.paused" :key="'pause-' + agent" class="te-warn">
-              Side calls paused for {{ agent }}: {{ p.reason || 'signed out' }}
+          <div v-if="!teHostHasData(teByHost[host].data!)" class="te-empty">No activity or savings yet.</div>
+          <div v-else class="te-summary">
+            <div v-if="teHostToolpruneLine(teByHost[host].data!)" class="te-row">
+              <span class="te-good"><b>Tool pruning:</b> {{ teHostToolpruneLine(teByHost[host].data!) }}</span>
             </div>
-            <div v-if="teByHost[host].data!.errors.count" class="te-warn">
-              {{ teByHost[host].data!.errors.count }} error(s) in errors.log — latest: {{ teByHost[host].data!.errors.last }}
+            <div v-if="teHostMicroskillsLine(teByHost[host].data!)" class="te-row">
+              <span class="te-good"><b>Micro-skills:</b> {{ teHostMicroskillsLine(teByHost[host].data!) }}</span>
             </div>
+            <div v-if="teLoopguardText(teByHost[host].data!.totals.nudges, teByHost[host].data!.totals.aborts)" class="te-row">
+              <span class="te-good"><b>Loop guard:</b> {{ teLoopguardText(teByHost[host].data!.totals.nudges, teByHost[host].data!.totals.aborts) }}</span>
+            </div>
+            <div v-if="teOverheadText(teByHost[host].data!.totals)" class="te-row">
+              <span><b>Overhead:</b> {{ teOverheadText(teByHost[host].data!.totals) }}</span>
+            </div>
+            <div v-if="teSessionsText(teByHost[host].data!.totals)" class="te-row">
+              <span><b>Sessions processed:</b> {{ teSessionsText(teByHost[host].data!.totals) }}</span>
+            </div>
+          </div>
 
-            <div v-if="!teHostHasData(teByHost[host].data!)" class="te-empty">No activity or savings yet.</div>
-            <div v-else class="te-summary">
-              <div v-if="teHostToolpruneLine(teByHost[host].data!)" class="te-row">
-                <span class="te-good"><b>Tool pruning:</b> {{ teHostToolpruneLine(teByHost[host].data!) }}</span>
-              </div>
-              <div v-if="teHostMicroskillsLine(teByHost[host].data!)" class="te-row">
-                <span class="te-good"><b>Micro-skills:</b> {{ teHostMicroskillsLine(teByHost[host].data!) }}</span>
-              </div>
-              <div v-if="teLoopguardText(teByHost[host].data!.totals.nudges, teByHost[host].data!.totals.aborts)" class="te-row">
-                <span class="te-good"><b>Loop guard:</b> {{ teLoopguardText(teByHost[host].data!.totals.nudges, teByHost[host].data!.totals.aborts) }}</span>
-              </div>
-              <div v-if="teOverheadText(teByHost[host].data!.totals)" class="te-row">
-                <span><b>Overhead:</b> {{ teOverheadText(teByHost[host].data!.totals) }}</span>
-              </div>
-              <div v-if="teSessionsText(teByHost[host].data!.totals)" class="te-row">
-                <span><b>Sessions processed:</b> {{ teSessionsText(teByHost[host].data!.totals) }}</span>
-              </div>
+          <div v-for="repo in teByHost[host].data!.repos" :key="repo.key + ':' + repo.agent" class="te-repo">
+            <div class="te-repo-head">
+              <span class="te-repo-name">{{ repo.label.replace(/^mark-hahn\//i, "") }}</span>
+              <span class="te-agent">{{ repo.agent }}</span>
+              <span v-if="teSessionsText(repo.month, true)">{{ teSessionsText(repo.month, true) }}</span>
+              <span v-if="repo.month.savedTokens" class="te-good">saved {{ fmtTok(repo.month.savedTokens) }} tok</span>
+              <span v-if="repo.month.overheadTokens">oh {{ fmtTok(repo.month.overheadTokens) }}</span>
             </div>
-
-            <div v-for="repo in teByHost[host].data!.repos" :key="repo.key + ':' + repo.agent" class="te-repo">
-              <div class="te-repo-head">
-                <span class="te-repo-name">{{ repo.label.replace(/^mark-hahn\//i, "") }}</span>
-                <span class="te-agent">{{ repo.agent }}</span>
-                <span v-if="teSessionsText(repo.month, true)">{{ teSessionsText(repo.month, true) }}</span>
-                <span v-if="repo.month.savedTokens" class="te-good">saved {{ fmtTok(repo.month.savedTokens) }} tok</span>
-                <span v-if="repo.month.overheadTokens">oh {{ fmtTok(repo.month.overheadTokens) }}</span>
-              </div>
-              <div v-if="teRepoToolpruneLine(repo)" class="te-detail">
-                <b>Tool pruning:</b> {{ teRepoToolpruneLine(repo) }}
-              </div>
-              <div v-if="repo.toolprune.applied.length" class="te-detail te-tools"><b>Pruned:</b> {{ repo.toolprune.applied.join(", ") }}</div>
-              <div v-if="repo.toolprune.pending.length" class="te-detail te-tools"><b>Pending auto-prune:</b> {{ repo.toolprune.pending.join(", ") }}</div>
-              <div v-if="tePendingOnly(repo).length" class="te-detail te-tools"><b>Proposed:</b> {{ tePendingOnly(repo).join(", ") }}</div>
-              <div v-if="repo.toolprune.kept.length" class="te-detail te-tools"><b>Restored (kept):</b> {{ repo.toolprune.kept.join(", ") }}</div>
-              <div v-if="repo.toolprune.topUnused.length" class="te-detail te-tools">
-                <b>Unused streaks:</b> {{ repo.toolprune.topUnused.map((u) => `${u.tool} (${u.sessions}s/${u.prompts}p)`).join(", ") }}
-              </div>
-              <div v-if="teRepoMicroskillsLine(repo)" class="te-detail">
-                <b>Micro-skills:</b> {{ teRepoMicroskillsLine(repo) }}
-              </div>
-              <ul v-if="repo.microskills.facts.length" class="te-facts">
-                <li v-for="(fact, idx) in repo.microskills.facts" :key="idx">{{ fact }}</li>
-              </ul>
-              <div v-if="teRepoLoopguardLine(repo)" class="te-detail">
-                <b>Loop guard:</b> {{ teRepoLoopguardLine(repo) }}
-              </div>
-              <div v-if="teOverheadText(repo.month)" class="te-detail">
-                <b>Overhead:</b> {{ teOverheadText(repo.month) }}
-              </div>
+            <div v-if="teRepoToolpruneLine(repo)" class="te-detail">
+              <b>Tool pruning:</b> {{ teRepoToolpruneLine(repo) }}
             </div>
-          </template>
-        </div>
-      </section>
-    </div>
+            <div v-if="repo.toolprune.applied.length" class="te-detail te-tools"><b>Pruned:</b> {{ repo.toolprune.applied.join(", ") }}</div>
+            <div v-if="repo.toolprune.pending.length" class="te-detail te-tools"><b>Pending auto-prune:</b> {{ repo.toolprune.pending.join(", ") }}</div>
+            <div v-if="tePendingOnly(repo).length" class="te-detail te-tools"><b>Proposed:</b> {{ tePendingOnly(repo).join(", ") }}</div>
+            <div v-if="repo.toolprune.kept.length" class="te-detail te-tools"><b>Restored (kept):</b> {{ repo.toolprune.kept.join(", ") }}</div>
+            <div v-if="repo.toolprune.topUnused.length" class="te-detail te-tools">
+              <b>Unused streaks:</b> {{ repo.toolprune.topUnused.map((u) => `${u.tool} (${u.sessions}s/${u.prompts}p)`).join(", ") }}
+            </div>
+            <div v-if="teRepoMicroskillsLine(repo)" class="te-detail">
+              <b>Micro-skills:</b> {{ teRepoMicroskillsLine(repo) }}
+            </div>
+            <ul v-if="repo.microskills.facts.length" class="te-facts">
+              <li v-for="(fact, idx) in repo.microskills.facts" :key="idx">{{ fact }}</li>
+            </ul>
+            <div v-if="teRepoLoopguardLine(repo)" class="te-detail">
+              <b>Loop guard:</b> {{ teRepoLoopguardLine(repo) }}
+            </div>
+            <div v-if="teOverheadText(repo.month)" class="te-detail">
+              <b>Overhead:</b> {{ teOverheadText(repo.month) }}
+            </div>
+          </div>
+        </template>
+      </div>
+    </section>
     <div v-show="view === 'models'" class="models-view">
       <h2>Models By Value</h2>
       <div class="cli-versions"><span v-for="host in (Object.keys(HOSTS) as HostName[])" :key="host" :class="{ warn: olderHosts.includes(host) || cliVersions[host] === '?' }">{{ host }}: {{ cliVersions[host] ?? '…' }}</span></div>
@@ -929,10 +934,9 @@ onBeforeUnmount(() => {
 .settings .empty, .settings .error { border: 1px dashed var(--border); border-radius: 8px; padding: 18px; }
 .settings .error { background: #fdecec; border-style: solid; }
 .settings .error[hidden] { display: none; }
-.settings .te-section { display: flex; flex-direction: column; gap: 12px; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.settings .te-section { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink); }
 .settings .te-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
-.settings .te-head button { margin-right: 20px; }
-.settings .te-title { font-size: 16px; font-weight: 700; }
+.settings .te-head > button { margin-right: 20px; }
 .te-notes-pop { position: fixed; z-index: 40; margin: 0; padding: 14px 18px; border: 1px solid #000; border-radius: 8px; background: var(--surface); color: #000; font-size: 14px; line-height: 1.45; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22); }
 .te-notes-pop[open] { display: flex; flex-direction: column; gap: 10px; }
 .te-notes-pop h3 { margin: 0; font-size: 16px; font-weight: 700; }

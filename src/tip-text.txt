@@ -68,7 +68,7 @@ Click: open or close this project's own Snips, snippets of prompt text kept for 
 Ctrl-click: the same for the global Snips, shared with claude2 and every project.
 
 @Settings button
-Click: open or close the Settings pane (quotas, models).
+Click: open or close the Settings pane (quotas, TokenEconomizer, models).
 Light red: the models list or a CLI version on a host changed since the Models tab last showed it (checked once an hour). Opening the Models tab clears it.
 
 @Rules button
@@ -551,7 +551,10 @@ Saved half a second after typing. Same list and editing keys as the prompt box.
 Ctrl-wheel: text size.
 
 @Settings Quotas
-Click: show the quota graphs (Claude's 5h and 7d, and under them the Google plan's two for Gemini from agy) and, below them, the monthly TokenEconomizer summary for each host (wsl, win, srv).
+Click: show the quota graphs (Claude's 5h and 7d, and under them the Google plan's two for Gemini from agy).
+
+@Settings TokenEconomizer
+Click: show the monthly TokenEconomizer summary for each host (wsl, win, srv), asked each time and every 30 seconds while it shows.
 
 @Settings Models
 Click: show the models the CLI lists now (asked each time): name, description, max effort and context window in tokens (from the Models API). Under Claude's lines, the models this host's agy lists (Gemini's, and what else Antigravity offers), each with its highest effort and, once a turn has run on it, its window. The whole table is for reference: what a turn runs on is fixed by the footer's model button, and a new session's by the Default Model under the table. A line above the table shows the CLI version on each host, in red (host name and version) for any host older than another, or showing ? because it didn't answer.
@@ -569,13 +572,16 @@ The time to its right is the age of the last Claude and Gemini quota reading (pi
 Click: close the Settings.
 
 @Settings credits
-‹ / ›: the month before / after (drives Claude extra-usage spend, Gemini AI-credit overages, Speechmatics ASR spend, and the monthly TokenEconomizer stats below the graphs).
+‹ / ›: the month before / after (drives Claude extra-usage spend, Gemini AI-credit overages, and Speechmatics ASR spend; the TokenEconomizer tab shares the month).
 Claude: Anthropic extra-usage dollars spent in the UTC month.
 Gemini: Google One AI credits spent in the UTC month (sum of drops in remaining credits at $0.01/credit; top-ups ignored).
 ASR: tv project's Speechmatics spend for the Los Angeles month.
 
-@Settings TokenEconomizer
-Per-host (wsl, win, srv) TokenEconomizer savings and activity from each host's ~/.tokeneconomizer state (non-zero items only): measured prompt tokens saved by tool pruning (cached once per pruned tool set), Tool pruning (pruned/pending/proposed tools, requests omitted, unused streaks), Micro-skills (active/forming facts and injections), Loop guard (learned envelope, redirects and still-stuck notices), Overhead (proposer runs and judge calls), and sessions processed. Monthly counters reset on the 1st UTC and follow the month selector above; learned state persists.
+@Settings TokenEconomizer month
+‹ / ›: the month before / after. The Quotas tab's month selector is the same one, so it moves too.
+
+@Settings TokenEconomizer Stats
+Per-host (wsl, win, srv) TokenEconomizer savings and activity from each host's ~/.tokeneconomizer state (non-zero items only): measured prompt tokens saved by tool pruning (cached once per pruned tool set), Tool pruning (pruned/pending/proposed tools, requests omitted, unused streaks), Micro-skills (active/forming facts and injections), Loop guard (learned envelope, redirects and still-stuck notices), Overhead (proposer runs and judge calls), and sessions processed. Monthly counters reset on the 1st UTC and follow the month selector at the top; learned state persists.
 
 @Settings TokenEconomizer Notes
 Click: open or close the non-modal Notes dialog to the left of the Settings pane (explains the monthly reset rule and every TokenEconomizer label while leaving the Settings pane scrollable).
