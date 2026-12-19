@@ -1072,13 +1072,15 @@ function fitPrompt(): void {
 // the same layout; a session started from the new-session draft takes the draft's.
 // ponytail: flags of deleted sessions stay in localStorage; a few bytes each.
 const bigPrompt = ref(false);
-// Ctrl-wheel sizes the big box, remembered under BIG_FONT_KEY, and the markdown view over it draws at
-// the editor's size (promptSize). The small box stays at PROMPT_FONT.
+// Ctrl-wheel sizes the prompt box, apart from the history's size: the small box and the big one each
+// keep a size of their own (fontKey), the same in every tab, starting at PROMPT_FONT. The markdown
+// view over the big box draws at the editor's size (promptSize).
 const BIG_FONT_KEY = "claude3.bigPromptFontSize";
 const PROMPT_FONT = 16.8;
 const promptSize = ref(PROMPT_FONT);
-const applyBigFont = (): void => promptBox?.updateOptions({ fontSize: bigPrompt.value ? Number(localStorage.getItem(BIG_FONT_KEY)) || PROMPT_FONT : PROMPT_FONT });
-watch(bigPrompt, applyBigFont);
+const fontKey = (): string => (bigPrompt.value ? BIG_FONT_KEY : "claude3.promptFontSize");
+const applyPromptFont = (): void => promptBox?.updateOptions({ fontSize: Number(localStorage.getItem(fontKey())) || PROMPT_FONT });
+watch(bigPrompt, applyPromptFont);
 const bigKey = (id: string): string => `bigPrompt:${props.tab.id}:${id}`;
 function storeBig(id: string, on: boolean): void {
   if (on) localStorage.setItem(bigKey(id), "1");
@@ -1635,7 +1637,9 @@ onMounted(() => {
   // measuring is always right.
   const box = (promptBox = monaco.editor.create(promptHostEl.value!.firstElementChild as HTMLElement, { ...editorOptions, fontSize: PROMPT_FONT, disableMonospaceOptimizations: true, value: draft.value }));
   box.onDidContentSizeChange(fitPrompt);
-  addWheelZoom(box, BIG_FONT_KEY, () => bigPrompt.value);
+  addWheelZoom(box, fontKey, () => window.dispatchEvent(new Event("claude3:prompt-zoom")));
+  // Every tab's prompt box takes the new size at once.
+  window.addEventListener("claude3:prompt-zoom", applyPromptFont);
   followFontSize(box, (size) => (promptSize.value = size));
   fitPrompt();
   addLineDots(box);
@@ -1688,6 +1692,7 @@ onBeforeUnmount(() => {
   window.clearInterval(ticker);
   resize?.disconnect();
   window.removeEventListener("claude3:pane-zoom", resyncSelectedBlock);
+  window.removeEventListener("claude3:prompt-zoom", applyPromptFont);
   window.removeEventListener("keydown", onPageKey, true);
   promptBox?.dispose();
 });

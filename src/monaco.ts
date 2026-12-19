@@ -192,18 +192,21 @@ export function applyWheelZoom(editor: Editor, key: string): void {
   if (saved) editor.updateOptions({ fontSize: saved });
 }
 
-// enabled: for an editor that only zooms in some state (the big prompt box); the caller applies the
-// saved size when it comes on. Whatever else sits in the frame beside the editor (a markdown view
-// laid over it) zooms it too, and followFontSize carries the size over to that.
-export function addWheelZoom(editor: Editor, key: string, enabled: () => boolean = () => true): void {
+// key as a function: for an editor that keeps a size per state (the prompt box, small and big); the
+// caller applies the saved size when the state changes. changed runs after each step. Whatever else
+// sits in the frame beside the editor (a markdown view laid over it) zooms it too, and
+// followFontSize carries the size over to that.
+export function addWheelZoom(editor: Editor, key: string | (() => string), changed?: () => void): void {
   const { fontSize } = monaco.editor.EditorOption;
-  if (enabled()) applyWheelZoom(editor, key);
+  const keyNow = (): string => (typeof key === "string" ? key : key());
+  applyWheelZoom(editor, keyNow());
   editor.getContainerDomNode().parentElement!.addEventListener("wheel", (event) => {
-    if (!event.ctrlKey || !enabled()) return;
+    if (!event.ctrlKey) return;
     event.preventDefault();
     event.stopPropagation();
     editor.updateOptions({ fontSize: editor.getOption(fontSize) + (event.deltaY < 0 ? 1 : -1) });
-    localStorage.setItem(key, String(editor.getOption(fontSize)));
+    localStorage.setItem(keyNow(), String(editor.getOption(fontSize)));
+    changed?.();
   }, true);
 }
 

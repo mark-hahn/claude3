@@ -14,7 +14,7 @@ Ctrl-G: open or close the Git popup.
 Ctrl-Alt-Z: the big prompt editor on or off (the prompt box full height left of the history).
 Ctrl-Alt-X: in the big prompt editor, the prompt shown as markdown, and back.
 Enter: anywhere outside a text box or the footer, selects and opens the last block; again, opens or closes its box.
-Ctrl-wheel: text size of the history, Files tree and editor, Log, Tail, Snips, terminal and the big prompt editor (each with its markdown view), each remembered.
+Ctrl-wheel: text size of the history, the prompt box, the big prompt editor, Files tree and editor, Log, Tail, Snips and terminal (each with its markdown view), each remembered.
 Alt-click: copies a bar's prompt, a box's text, a code block or inline code, a card's name, a Files row's path, a Log row's message.
 In a dialog: Enter presses its default button, Esc or a click on the gray outside closes it.
 Ctrl-R: reload the page (also in the terminal).
@@ -268,7 +268,8 @@ Alt-click: copy just this code, without the backticks.
 @prompt box
 Ctrl+Enter: send. In an empty box, brings back the last prompt to edit or send as it is.
 Up at the very start of the box: the session's previous prompt, each press an older one. Down at the very end: the next one, then the text you were typing.
-Ctrl-Alt-Z or Ctrl-Alt-click: the big prompt editor on or off. Ctrl-Alt-X there: show it as markdown. Ctrl-wheel there: text size.
+Ctrl-Alt-Z or Ctrl-Alt-click: the big prompt editor on or off. Ctrl-Alt-X there: show it as markdown.
+Ctrl-wheel: text size of the box, apart from the history's; the big prompt editor keeps a size of its own.
 Tab / Shift-Tab: make list items, or step them back. Enter: the next list item. Backspace: drop the dash. #: an empty item becomes a heading.
 Ctrl-J: join lines. Ctrl-D: delete the line. Ctrl-Shift-D: duplicate. Ctrl-Shift-Alt-U / L: upper / lower case. Shift-Alt-Left / Right: cursor undo / redo.
 Ctrl-click: add or remove a cursor. Ctrl-Shift-drag: column selection.
