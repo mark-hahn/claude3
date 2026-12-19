@@ -808,14 +808,16 @@ async function deploySetupOk(what: "prompt" | "run" = "prompt"): Promise<boolean
   const held = what === "prompt" ? "Your prompt stays unsent, in the prompt box," : "./run doesn't start";
   let problems: string[] = [];
   if (!setupStarted.value) {
+    let empty: boolean | undefined;
     try {
-      ({ problems } = await post<{ problems: string[] }>(props.tab, "deployCheck", {}));
+      ({ problems, empty } = await post<{ problems: string[]; empty?: boolean }>(props.tab, "deployCheck", {}));
     } catch (error) {
       // As with the deploy warning, a failed check doesn't hold the prompt up.
       report(new Error(`Couldn't check whether ${props.tab.label} is set up for the Run button (${what === "prompt" ? "the prompt is sent" : "./run starts"} anyway): ${error instanceof Error ? error.message : String(error)}`));
       return true;
     }
-    if (!problems.length) return true;
+    // An empty folder has nothing to set up yet, so its prompt goes on unasked; a Run is still told there is no ./run.
+    if (!problems.length || (empty && what === "prompt")) return true;
   }
   setupText.value = setupStarted.value
     ? `${props.tab.label}: Claude was asked to set up its deploy for the Run button, in a session of its own.\n\nCheck reads ./run and ./deploy without running them, and stops this question when they pass.\n${held} unless you pick Continue.`

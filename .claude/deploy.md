@@ -90,5 +90,6 @@ these rules for other projects: change it with them.
   run's start, or from a `== sources frozen <epoch ms>` line in its output).
 - So a file the deploy itself rewrites under the stamped paths lights R until the next Run, and so
   does saving a file without changing it.
-- `Tab.deploySetup` (in `projects.json`): unset asks `deployCheck` before a prompt or a Run;
+- `Tab.deploySetup` (in `projects.json`): unset asks `deployCheck` before a prompt or a Run
+  (a prompt in a folder with nothing but dot entries goes unasked);
   "done" is checked again before each `./run` and dropped when it no longer passes.

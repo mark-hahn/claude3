@@ -26,7 +26,7 @@
 //        runResult -> { done, code, output, id } (the last ./run's output so far and, when it's over, its exit code; id says whose run it is)
 //        deployNeeded -> { script, files } (project files changed or deleted since .deployed; see deployNeeded)
 //        deploySetup { state } -> {} (the project's deploySetup: "started" or "none")
-//        deployCheck -> { problems } (./run and ./deploy against the deployable skill; none sets deploySetup "done")
+//        deployCheck -> { problems, empty } (./run and ./deploy against the deployable skill; none sets deploySetup "done"; empty: the folder has nothing but dot entries)
 //        lastCommit -> { at, subject } (HEAD's commit time in ms, 0 with no commits, and its subject)
 //        clean -> {} (every session to the trash) | git { log? } -> { files: [{ x, y, path, full? }], log?: { hash, subject, messages } } (git status; log, sent while the popup is open: the branch's newest commit and its last 100 messages, and each file's full path)
 //        gitHead { path, rev?, same? } -> { text, same? } (a file's text in the last commit, or in rev, a commit hash maybe with ^; path from the repo's top: "" when not in it, null when not text or too big; same, when asked: the file on disk is as rev has it)
@@ -1385,7 +1385,7 @@ async function deployNeeded(project: Project): Promise<{ script: string; files: 
 // without running either. No problems marks the project's deploySetup "done", so the page stops
 // asking before prompts; it still checks before each ./run, and a done project that fails then is
 // asked about again. It can't tell whether a deploy skips what is unchanged; the first Runs show that.
-async function deployCheck(project: Project): Promise<{ problems: string[] }> {
+async function deployCheck(project: Project): Promise<{ problems: string[]; empty: boolean }> {
   const cwd = project.tab.path;
   const problems: string[] = [];
   const texts: string[] = [];
@@ -1424,7 +1424,8 @@ async function deployCheck(project: Project): Promise<{ problems: string[] }> {
     delete project.tab.deploySetup;
     saveTabs();
   }
-  return { problems };
+  // An empty folder (dot entries aside) has nothing to set up yet: the page sends its prompt unasked.
+  return { problems, empty: fs.readdirSync(cwd).every((name) => name.startsWith(".")) };
 }
 
 // The Git popup's "Describe changes": everything a commit would take (the diff against HEAD, plus
