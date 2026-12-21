@@ -1,7 +1,7 @@
 // Self-check for the markdown renderer, answer text and trash-list picking ported from claude2: `node src/render.check.mjs`.
 // The ports un-doubled every backslash of claude2's template-literal source, so a missed one shows here.
 import assert from "node:assert/strict";
-import { AUTH_FAILED, autoModel, awaitingPlan, compactLimit, defaultContextWindow, geminiCreditSpend, imageNote, modelChoice, modelPickLabel, olderCli, quotaSpend, shortModel, sortModels, turnModelCode, typedPrompt } from "../shared/types.ts";
+import { AUTH_FAILED, autoModel, awaitingPlan, compactLimit, defaultContextWindow, fableSide, fableSwitch, geminiCreditSpend, imageNote, modelChoice, modelPickLabel, olderCli, quotaSpend, shortModel, sortModels, turnModelCode, typedPrompt } from "../shared/types.ts";
 import { extraBlankLines, headingEnter, joinLines } from "./blankLines.ts";
 import { cropRect } from "./cropRect.ts";
 import { modifiedLine } from "./diffLine.ts";
@@ -96,6 +96,16 @@ import * as path from "node:path";
   assert.equal(autoModel(both(90, 60, 60), now), "neon", "both over pace: the one less over");
   assert.equal(autoModel({ ...both(0, 30, 30), windows: use(0, null, 99).windows }, now), "opus", "Fable's window is not counted");
   assert.equal(autoModel({ ...both(60, 0, 30), gemini: [{ pct: 99, resetsAt: now / 1000 - 1 }, neon(0, 30).gemini[1]] }, now), "neon", "a window past its reset scores 0");
+  // The Default Model's auto-switch: Fable's window (7d reset, half gone) against its pace line, switching only on a crossing.
+  assert.equal(fableSide(use(0, null, 51)), "over");
+  assert.equal(fableSide(use(0, null, 49)), "under");
+  assert.equal(fableSide(use(0, null, 50)), null, "on the line");
+  assert.equal(fableSide({ ...use(0), windows: [] }), null, "no Fable numbers");
+  assert.equal(fableSwitch("over", "under"), "fable");
+  assert.equal(fableSwitch("under", "over"), "opus");
+  assert.equal(fableSwitch("under", "under"), null, "same side");
+  assert.equal(fableSwitch("", "under"), null, "no side known yet");
+  assert.equal(fableSwitch("over", null), null, "a reading without a side");
   // The reading of 2026-12-10 20:29 UTC: Claude -33.6 (5h), -46.5 (7d); Gemini -10.6 (5h), +13.9 (7d).
   const live = { at: 1796934581142, windows: [{ pct: 3, resetsAt: 1796946000 }, { pct: 49, resetsAt: 1796961600 }, { pct: 53, resetsAt: 1796961600 }], spentUsd: 48.66, gemini: [{ pct: 24.2, resetsAt: 1796946309 }, { pct: 27.4, resetsAt: 1797457532 }] };
   assert.equal(autoModel(live, live.at), "opus");

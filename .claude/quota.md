@@ -17,7 +17,9 @@ Read this before changing `server/quota.ts`, the quota part of `claude-stats/ser
   sent in `modelPick`; the pane sets all three hosts). With none, every reading `sendQuota` sends sets
   the model of each empty session whose button was never clicked (`repickModels`; `autoModel` in
   `shared/types.ts`): N when Gemini's worse 5h/7d pace score is below Claude's, else O. Setting the
-  default repicks them too. A click or the first prompt sets `modelFixed` and ends it.
+  default repicks them too. Each backend also sets its own default itself when the Fable window's
+  pace score (`fableSide`) changes sign between readings: F going under, O going over (`fableSwitch`). The
+  last side is kept in `~/.claude3/fable-side`, so a restart is no crossing and a pick between crossings stands. A click or the first prompt sets `modelFixed` and ends it.
 - Other readers share the lease: finance's judge (`server/src/quota-gate.js` on srv) posts only
   its state. claude-stats makes a graph row from any posted state (`addReadingRow`), so every
   reading lands on the graphs whoever took it.

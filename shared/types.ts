@@ -363,6 +363,20 @@ export function autoModel(use: QuotaUse | null, nowMs: number): TurnModel {
   return geminiScore !== null && (claudeScore === null || geminiScore < claudeScore) ? "neon" : "opus";
 }
 
+// The Default Model's auto-switch (the user, 2026-12-20; server/main.ts's sendQuota): which side of its pace line
+// the Fable window is on at a reading, by paceScores' Fable score taken at the reading's own time, so the same
+// reading sent again never changes side. Null on the line or with no numbers: such a reading doesn't count.
+export function fableSide(use: QuotaUse): "over" | "under" | null {
+  const score = paceScores(use, use.at).claude[2] ?? null;
+  return score === null || score === 0 ? null : score > 0 ? "over" : "under";
+}
+
+// The Default Model a reading's side switches to, only on a crossing from a known other side: F once Fable drops
+// under its pace, O once it rises over. Null otherwise, so a pick made between crossings stands.
+export function fableSwitch(was: string, side: "over" | "under" | null): TurnModel | null {
+  return side && was && side !== was ? (side === "under" ? "fable" : "opus") : null;
+}
+
 // ponytail: agy reports only remaining Google One AI credits, not USD spent; 100 credits = $1
 // (US packs: 2,500 for $25). Monthly spend is the sum of drops between readings (top-ups ignored;
 // spend during the same polling interval as a top-up or by other Google One apps can't be separated).

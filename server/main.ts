@@ -66,7 +66,7 @@ import * as os from "os";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import { FIRST_TABS, HOSTS, ORIGINS, STATS_URL, type HostName, type Tab } from "../shared/config.ts";
-import { ANSWER_MARK, AUTH_FAILED, autoModel, awaitingPlan, CLI_MISSING, defaultContextWindow, fileNote, imageNote, isGemini, modelChoice, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type QuotaUse, type RunningStatus, type ServerEvent, type StreamEvent } from "../shared/types.ts";
+import { ANSWER_MARK, AUTH_FAILED, autoModel, awaitingPlan, CLI_MISSING, defaultContextWindow, fableSide, fableSwitch, fileNote, imageNote, isGemini, modelChoice, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type QuotaUse, type RunningStatus, type ServerEvent, type StreamEvent, type TurnModel } from "../shared/types.ts";
 import { agyEnv, agyModels, AgyRunner, AgyUnavailable, agyUsage, handoff } from "./agy.ts";
 import { captureScreen, PNG_DATA_URI } from "./capture.ts";
 import { childEnv, ClaudeCliRunner, copySessionTranscript, pruneCliDebug, setCliLog, swapSessionTranscripts, transcriptPath, truncateSessionTranscript, type RunLimits } from "./claudeCli.ts";
@@ -317,6 +317,18 @@ function setModels(list: ModelList): void {
   ({ models, names: modelNames, ids: modelIds } = list);
   broadcast({ type: "modelPick", pick: modelPick() });
 }
+// Set by the Models pane and by the Fable pace auto-switch (sendQuota). Empty sessions whose model button was
+// never clicked move to it now, as they would at a quota reading.
+function setDefaultModel(model: TurnModel): void {
+  fs.writeFileSync(DEFAULT_MODEL_FILE, model);
+  defaultModel = model;
+  broadcast({ type: "modelPick", pick: modelPick() });
+  repickModels();
+}
+// The Fable window's side of its pace line at the last reading that had one (fableSide), in a file so a crossing
+// across a restart still switches; "" until the first such reading, which then switches nothing.
+const FABLE_SIDE_FILE = path.join(DATA_DIR, "fable-side");
+let fableSideWas = fs.existsSync(FABLE_SIDE_FILE) ? fs.readFileSync(FABLE_SIDE_FILE, "utf8").trim() : "";
 async function loadModels(): Promise<void> {
   const cwd = [...projects.values()][0]?.tab.path ?? os.homedir();
   try {
@@ -370,6 +382,16 @@ async function sendQuota(state?: QuotaState): Promise<void> {
       const gemini = state.gemini ? [{ pct: state.gemini.g5_pct, resetsAt: state.gemini.g5_resets }, { pct: state.gemini.g7_pct, resetsAt: state.gemini.g7_resets }] : [];
       lastUse = { at: state.at, windows: state.windows.map(({ pct, resetsAt }) => ({ pct, resetsAt })), spentUsd: state.credits?.spentUsd ?? null, gemini };
       broadcast({ type: "quota", use: lastUse });
+      const side = fableSide(lastUse);
+      const switchTo = fableSwitch(fableSideWas, side);
+      if (switchTo) {
+        log(`Fable went ${side} its pace: Default Model ${switchTo}`);
+        setDefaultModel(switchTo);
+      }
+      if (side && side !== fableSideWas) {
+        fableSideWas = side;
+        fs.writeFileSync(FABLE_SIDE_FILE, side);
+      }
       repickModels();
     }
   } catch (error) {
@@ -903,11 +925,7 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
     if (!model) {
       throw new Error(`Unknown model ${String(body.model)}.`);
     }
-    fs.writeFileSync(DEFAULT_MODEL_FILE, model);
-    defaultModel = model;
-    broadcast({ type: "modelPick", pick: modelPick() });
-    // Empty sessions whose model button was never clicked move to it now, as they would at a quota reading.
-    repickModels();
+    setDefaultModel(model);
     return {};
   }
   if (name === "cliVersion") {
