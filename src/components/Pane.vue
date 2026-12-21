@@ -37,8 +37,6 @@ const runErrorEl = ref<HTMLDialogElement>();
 const runErrorText = ref("");
 const deployPopEl = ref<HTMLDialogElement>();
 const deployText = ref("");
-const runAskEl = ref<HTMLDialogElement>();
-const runAskText = ref("");
 const setupPopEl = ref<HTMLDialogElement>();
 const setupText = ref("");
 const setupStarted = ref(false);
@@ -713,8 +711,7 @@ let runState: "" | "asking" | "going" = "";
 // The tab row's Run button (ctrl-click: restartVite plus force). It leaves the prompt box's text alone and never
 // takes focus, so the Enter that dismisses the result can't land on it and run ./run again.
 // It asks the deploy-setup question first, as a prompt does, unless the caller already has
-// (the deploy warning's Deploy comes after a prompt's, and its list). Before that, with the button
-// highlighted, it lists what needs deploying (deployListOk). With a ./run already going it starts no
+// (the deploy warning's Deploy comes after a prompt's, and its list). With a ./run already going it starts no
 // second one: it brings the live output back up, which OK had hidden.
 async function runScript(restartVite: boolean, askSetup = true, force = false): Promise<void> {
   if (runState === "asking") return;
@@ -725,7 +722,7 @@ async function runScript(restartVite: boolean, askSetup = true, force = false): 
   runState = "asking";
   let ok = false;
   try {
-    ok = !askSetup || ((await deployListOk()) && (await deploySetupOk("run")));
+    ok = !askSetup || (await deploySetupOk("run"));
   } finally {
     runState = ok ? "going" : "";
   }
@@ -883,27 +880,6 @@ async function deployOk(): Promise<boolean> {
 function deployList(check: { script: string; files: string[] }): string {
   const more = check.files.length > 10 ? `\n... and ${check.files.length - 10} more` : "";
   return `${props.tab.label} needs a deploy: ${check.files.length} file(s) changed since ./${check.script} last ran.\n\n${check.files.slice(0, 10).join("\n")}${more}`;
-}
-
-// The Run button while highlighted: what needs deploying, in a dialog, before ./run starts. OK (the
-// Enter key) goes on; Cancel or Esc doesn't. Asked again rather than trusting the highlight, which
-// may be stale: nothing found now, or a failed check, doesn't hold ./run up.
-async function deployListOk(): Promise<boolean> {
-  if (!deployDue.value) return true;
-  let check: { script: string; files: string[] };
-  try {
-    check = await post<{ script: string; files: string[] }>(props.tab, "deployNeeded", {});
-  } catch (error) {
-    report(new Error(`Couldn't list what ${props.tab.label} needs deployed (./run starts anyway): ${error instanceof Error ? error.message : String(error)}`));
-    return true;
-  }
-  if (!check.files.length) return true;
-  runAskText.value = deployList(check);
-  const dialog = runAskEl.value!;
-  dialog.returnValue = "";
-  dialog.showModal();
-  await new Promise((resolve) => dialog.addEventListener("close", resolve, { once: true }));
-  return dialog.returnValue === "ok";
 }
 
 // Before a prompt to a session with turns: when HEAD was committed after its last prompt, the
@@ -1714,10 +1690,6 @@ onBeforeUnmount(() => {
     <dialog ref="deployPopEl" closedby="any" class="run-pop">
       <pre>{{ deployText }}</pre>
       <form method="dialog" data-help="deploy warning"><button value="deploy">Deploy</button> <button value="continue" autofocus>Continue</button> <button value="">Cancel</button></form>
-    </dialog>
-    <dialog ref="runAskEl" closedby="any" class="run-pop">
-      <pre>{{ runAskText }}</pre>
-      <form method="dialog" data-help="deploy list"><button value="ok" autofocus>OK</button> <button value="">Cancel</button></form>
     </dialog>
     <dialog ref="setupPopEl" closedby="any" class="run-pop">
       <pre>{{ setupText }}</pre>
