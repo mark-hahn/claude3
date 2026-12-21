@@ -447,7 +447,7 @@ async function web(): Promise<void> {
   }
 }
 
-// Like VS Code's generate button: Opus 5.5 writes the commit message, replacing what's in the box.
+// Like VS Code's generate button: Opus writes the commit message, replacing what's in the box.
 async function describe(): Promise<void> {
   describing.value = true;
   error.value = "";

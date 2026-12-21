@@ -41,7 +41,7 @@
 //        termSend { data } -> {} (keys as typed) | termResize { cols, rows } -> {} | termClear {} -> {} (the buffer down to the prompt line) | termClose {} -> {} (a terminal the page took out, by its Close or its shell's exit: forgotten, a pty still running ended) (server/term.ts)
 //        reword { hash, message } -> {} (a new subject for the branch's newest commit, pushed)
 //        revert { tracked, untracked } -> {} (tracked paths back as HEAD has them, staged and on disk; untracked ones deleted)
-//        describeChanges -> { text } (Opus 5.5's commit message for the uncommitted changes)
+//        describeChanges -> { text } (Opus's commit message for the uncommitted changes)
 //        snips { text? } -> { text } (the global Snips' text, kept on claude-stats; text saves it)
 //        rules {} -> { rules, version } (the rules catalogue, kept on claude-stats) | ruleSave { rule } -> { rule, version } (change it, or add it when its id is new) | ruleDelete { id } -> { version }
 //        rulesApply {} -> { written, removed, warnings } (write this host's generated rule files from the reviewed rules; server/rules.ts)
@@ -51,6 +51,7 @@
 //        speechmatics { month, rescan } -> { payload } (the tv project's Speechmatics spend)
 //        tokenEconomizer { month } -> { payload: TokenEconomizerSummary } (this host's ~/.tokeneconomizer monthly stats and learned state)
 //        models {} -> { payload: ModelList + contextTokens, limitsError, agy: { rows, error } } (the CLI's model list asked fresh, and agy's)
+//        updateCli {} -> {} (this host's `claude update` and `agy update`, the Models pane's Update; answers when both are done, a failure having gone out as cliUpdateFailed)
 //        defaultModel { model } -> {} (the Models pane's Default Model, as TURN_MODELS: what a new session starts on, kept in ~/.claude3/default-model)
 //        login -> { url } (starts this host's `claude auth login`) | loginCode { code } -> {} | loginCancel -> {}
 //        loginResult -> { done, account, error } (the page polls this; error is "" on success)
@@ -928,6 +929,10 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
     setDefaultModel(model);
     return {};
   }
+  if (name === "updateCli") {
+    await updateCli();
+    return {};
+  }
   if (name === "cliVersion") {
     return await new Promise<{ version: string }>((resolve) => {
       // The runs' PATH, not the backend's own: srv had an old CLI in ~/.local/bin that only the runs found.
@@ -1456,7 +1461,7 @@ async function deployCheck(project: Project): Promise<{ problems: string[]; empt
 }
 
 // The Git popup's "Describe changes": everything a commit would take (the diff against HEAD, plus
-// the text of untracked files), written up by Opus 5.5 as a commit message.
+// the text of untracked files), written up by Opus as a commit message.
 // ponytail: cut at 300k characters (the model is told), so a giant generated file can't run up the bill.
 async function describeChanges(project: Project): Promise<string> {
   const diff = await git(project, "diff", "HEAD");
@@ -1654,23 +1659,26 @@ const server = createServer((req, res) => {
 });
 
 // Claude Code updates itself only from an interactive session, never from the -p runs a backend
-// starts, so the backend runs its updater, at start and every 6 hours. The native install downloads
+// starts, so the backend runs its updater, at start, every 6 hours and on the Models pane's Update (which
+// joins one already running). The native install downloads
 // beside the running version and then switches to it, so this is safe while turns run.
 // agy's own 15-minute auto-updater is disabled in agyEnv() (on Windows it flashes a Terminal window),
 // so the backend runs `agy update` on the same schedule; that runs in-process with windowsHide: true.
-function updateCli(): void {
-  execFile("claude", ["update"], { env: childEnv(), timeout: 10 * 60 * 1000 }, (error, stdout, stderr) => {
-    const text = `${stdout}${stderr}`.trim();
-    if (!error) return log(`claude update: ${text.split(/\r?\n/).at(-1)}`);
-    log(`claude update failed: ${text || error.message}`);
-    broadcast({ type: "cliUpdateFailed", text: `${hostName} backend: Claude Code's update failed. ${text || error.message}` });
-  }).stdin?.end();
-  execFile("agy", ["update"], { env: agyEnv(), timeout: 10 * 60 * 1000, windowsHide: true }, (error, stdout, stderr) => {
-    const text = `${stdout}${stderr}`.trim();
-    if (!error) return log(`agy update: ${text.split(/\r?\n/).at(-1)}`);
-    log(`agy update failed: ${text || error.message}`);
-    broadcast({ type: "cliUpdateFailed", text: `${hostName} backend: Antigravity's (agy) update failed. ${text || error.message}` });
-  }).stdin?.end();
+let cliUpdate: Promise<unknown> | null = null;
+function updateCli(): Promise<unknown> {
+  const update = (command: string, name: string, options: { env: NodeJS.ProcessEnv; windowsHide?: boolean }) => new Promise<void>((resolve) => {
+    execFile(command, ["update"], { ...options, timeout: 10 * 60 * 1000 }, (error, stdout, stderr) => {
+      const text = `${stdout}${stderr}`.trim();
+      resolve();
+      if (!error) return log(`${command} update: ${text.split(/\r?\n/).at(-1)}`);
+      log(`${command} update failed: ${text || error.message}`);
+      broadcast({ type: "cliUpdateFailed", text: `${hostName} backend: ${name} update failed. ${text || error.message}` });
+    }).stdin?.end();
+  });
+  return (cliUpdate ??= Promise.all([
+    update("claude", "Claude Code's", { env: childEnv() }),
+    update("agy", "Antigravity's (agy)", { env: agyEnv(), windowsHide: true }),
+  ]).finally(() => { cliUpdate = null; }));
 }
 
 server.listen(host.port, host.bind, () => {
@@ -1681,8 +1689,8 @@ server.listen(host.port, host.bind, () => {
   // Keeps the graphs and footers within about five minutes of now, with no pane open or turn running.
   setInterval(() => void quota.due().then(async (due) => { if (due) await sendQuota(); }, (error: unknown) => log(`Quota timer failed: ${errorText(error)}`)), 30 * 1000);
   quota.watchCredentials(() => setAuthNeeded(true));
-  updateCli();
-  setInterval(updateCli, 6 * 60 * 60 * 1000);
+  void updateCli();
+  setInterval(() => void updateCli(), 6 * 60 * 60 * 1000);
   if (process.platform === "win32") {
     pruneCliDebug();
     setInterval(pruneCliDebug, 24 * 60 * 60 * 1000).unref();

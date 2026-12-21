@@ -316,15 +316,28 @@ const modelRows = ref<ModelRow[]>([]);
 const modelsNote = ref("");
 const cliVersions = ref<Partial<Record<HostName, string>>>({});
 const olderHosts = computed(() => olderCli(cliVersions.value));
+// Sends one action to every host; the answer is a "host: error" line for each that failed.
+async function postEveryHost(action: string, body: Record<string, unknown>): Promise<string[]> {
+  const hosts = Object.keys(HOSTS) as HostName[];
+  const results = await Promise.allSettled(hosts.map((host) => postHost(host, action, body)));
+  return hosts.flatMap((host, index) => { const result = results[index]; return result.status === "rejected" ? [`${host}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`] : []; });
+}
+// The Models view's Update: Claude Code and agy on every host, then the table asked again. A CLI's own failed
+// update comes as that backend's cliUpdateFailed dialog (api.ts); here only a host that couldn't be asked.
+const cliUpdating = ref(false);
+async function updateClis(): Promise<void> {
+  cliUpdating.value = true;
+  const failed = await postEveryHost("updateCli", {});
+  cliUpdating.value = false;
+  if (failed.length) void say("The update didn't run on every host:\n" + failed.join("\n"));
+  if (!unmounted && view.value === "models") await openModels();
+}
 // The whole table is for reference: what a turn runs on is hardwired (shared/types.ts's modelChoice).
 // The Default Model is what a new session starts on, set on every host at once. Shown is this tab's host's,
 // blank while it has none (new sessions there follow autoModel).
 // ponytail: a host down at the change keeps its old default; pick again once it is back.
 async function setDefaultModel(select: HTMLSelectElement): Promise<void> {
-  const model = select.value as TurnModel;
-  const hosts = Object.keys(HOSTS) as HostName[];
-  const results = await Promise.allSettled(hosts.map((host) => postHost(host, "defaultModel", { model })));
-  const failed = hosts.flatMap((host, index) => { const result = results[index]; return result.status === "rejected" ? [`${host}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`] : []; });
+  const failed = await postEveryHost("defaultModel", { model: select.value as TurnModel });
   // A refusal here changes nothing Vue sees, so the select is put back by hand to what this host holds.
   select.value = modelPicks[props.tab.host]?.defaultModel ?? "";
   if (failed.length) void say("The Default Model wasn't set on every host:\n" + failed.join("\n"));
@@ -827,7 +840,7 @@ onBeforeUnmount(() => {
       </div>
     </section>
     <div v-show="view === 'models'" class="models-view">
-      <h2>Models By Value</h2>
+      <div class="models-head"><h2>Models By Value</h2><button data-help="Settings Models Update" :disabled="cliUpdating" @click="updateClis">{{ cliUpdating ? "Updating..." : "Update" }}</button></div>
       <div class="cli-versions"><span v-for="host in (Object.keys(HOSTS) as HostName[])" :key="host" :class="{ warn: olderHosts.includes(host) || cliVersions[host] === '?' }">{{ host }}: {{ cliVersions[host] ?? '…' }}</span></div>
       <div v-if="modelsChanges" class="models-changes">
         <h3>Changes found {{ new Date(modelsChanges.at).toLocaleString() }}</h3>
@@ -920,7 +933,9 @@ onBeforeUnmount(() => {
 .settings svg text { font-size: 14px; fill: var(--ink); text-anchor: end; }
 .settings .figures { margin-top: 8px; font-size: 14px; font-variant-numeric: tabular-nums; display: flex; gap: 10px; flex-wrap: wrap; }
 .settings .models-view { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 12px 16px; min-height: 0; overflow: auto; }
-.settings .models-view h2 { font-size: 14px; font-weight: 600; margin: 0 0 4px; }
+.settings .models-view .models-head { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; }
+.settings .models-view .models-head h2, .settings .models-view .models-head button { font-size: 16.8px; }
+.settings .models-view h2 { font-weight: 600; margin: 0; }
 .settings .models-view .cli-versions { font-size: 14px; margin: 0 0 8px; }
 .settings .models-view .cli-versions span { margin-right: 16px; }
 .settings .models-view .cli-versions .warn { color: #c00; font-weight: 600; }
