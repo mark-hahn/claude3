@@ -95,6 +95,8 @@ export interface ClaudeTurn {
   files?: AttachedFile[];
   // A plan turn: it ran in the CLI's plan mode (read-only), so its response is a plan.
   plan?: boolean;
+  // A question turn: the plan button showed Q, so it ran read-only (claudeCli.ts's question mode).
+  question?: boolean;
   // The plan button was clicked after this plan turn: that ended the planning, so turning plan mode
   // on again never brings this plan back to wait for an answer.
   planClosed?: boolean;
@@ -121,8 +123,10 @@ export interface ClaudeSession {
   // agy's own id for this session's Gemini conversation (server/agy.ts). Absent until an N turn runs,
   // and again after a /clear or a fork that dropped Gemini turns: the next N turn then starts a new one.
   agyId?: string;
-  // The footer's plan button: while it shows P every prompt is a plan turn (see awaitingPlan).
+  // The footer's plan button: while it shows P every prompt is a plan turn (see awaitingPlan), while
+  // it shows Q a question turn. At most one of the two is set.
   planMode?: boolean;
+  questionMode?: boolean;
 }
 
 // The CLI's model list: each value's effort levels, its Anthropic name and its resolved id.

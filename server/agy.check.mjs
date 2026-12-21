@@ -32,6 +32,7 @@ require("readline").createInterface({ input: process.stdin }).on("line", (line) 
   else if (m.method === "session/prompt") {
     promptId = m.id;
     asked.plan = m.params.prompt[0].text.includes("plan mode");
+    if (m.params.prompt[0].text.includes("question mode")) asked.question = true;
     if (m.params.prompt[0].text.startsWith("WAIT")) return said("partial");
     update({ sessionUpdate: "usage_update", used: 0, size: 1048576 });
     update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "hm" } });
@@ -79,6 +80,11 @@ const turn = (extra) => {
   const { got, run } = turn({ agyId: "s7", planning: true });
   assert.match((await run).answer, /"resumed":"s7".*"mode":"plan","plan":true/);
   assert.deepEqual(got.ids, [], "a reopened conversation keeps its id");
+}
+{
+  // A question turn (Q): agy's plan mode, with the question note instead of the plan one.
+  const { run } = turn({ agyId: "s7", questioning: true });
+  assert.match((await run).answer, /"mode":"plan","plan":false,"question":true/);
 }
 {
   // A conversation agy no longer has: the turn runs in a new one, and says so.

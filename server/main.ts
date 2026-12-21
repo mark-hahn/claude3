@@ -33,7 +33,8 @@
 //        gitCommit { hash } -> { files: [{ x, y, path, from?, full }] } (the files that commit changed, against its first parent, as status entries)
 //        delete { sessionIds } -> {} (permanently remove those of them that are in the trash)
 //        model { sessionId, model } -> {} (sonnet, opus, medium, fable or neon, as TURN_MODELS: the session's model choice, the footer's model button; neon turns run on agy, server/agy.ts)
-//        planMode { sessionId, on } -> {} (the footer's plan button: while on, every prompt is a read-only plan turn; `prompt` with approve: true is
+//        planMode { sessionId, mode } -> {} (the footer's plan button, mode "", "question" or "plan": with plan every prompt is a read-only plan turn,
+//                                          with question a read-only Q turn (claudeCli.ts); `prompt` with approve: true is
 //                                          Enter on an empty prompt with a plan waiting: it turns plan mode off and sends PLAN_APPROVED as an ordinary turn)
 //        commit { message } -> {} (add everything, commit, push) | push {} -> {} (git push, for a commit whose push failed) | gitWeb {} -> { url } (origin's https page) | gitGraph -> { lines: [{ text, hash, message }] } (git log --graph)
 //        each with term, 0 to 2: which of the tab's terminals, and cwd, the folder its shell starts in (the tab needn't be this host's). termRead { id, at, cols, rows } -> { id, at, text, reset, idle, exited } (its pty, started on first ask: its output past at, waiting up to 2s for some; reset: the whole last 1000 lines; idle: ms since the last output or key)
@@ -441,9 +442,8 @@ async function submitPrompt(project: Project, body: Record<string, unknown>): Pr
   }
   // While the CLI waits on a background task the prompt joins that process instead; otherwise a
   // prompt sent during a run replaces it (the page asked first).
-  const planning = session.planMode === true;
   const { model, effort, advisor } = modelChoice(session.model);
-  if (!runner.canFollowUp(id, model, effort, advisor, planning ? "plan" : LIMITS.permissionMode) && (runs.has(id) || runner.isRunning(id) || agy.isRunning(id))) {
+  if (!runner.canFollowUp(id, model, effort, advisor, permissionModeOf(session)) && (runs.has(id) || runner.isRunning(id) || agy.isRunning(id))) {
     stopTurn(id);
     await runs.get(id);
   }
@@ -512,11 +512,18 @@ async function sendCeilings(project: Project): Promise<void> {
   send(project, { type: "ceilings", count: found.split("\n").filter(Boolean).length });
 }
 
+// The CLI permission mode the session's next Claude turn runs in, by the plan button (- Q P).
+function permissionModeOf(session: ClaudeSession): string {
+  return session.planMode ? "plan" : session.questionMode ? "question" : LIMITS.permissionMode;
+}
+
 // Ported from claude2's runTurn, without files, stats, quota or notifications.
 async function runTurn(project: Project, session: ClaudeSession, prompt: string, images: string[], files: AttachedFile[] = []): Promise<void> {
   const workspacePath = project.tab.path;
-  // A plan turn runs the CLI in its read-only plan mode, on the model button's model like any other turn.
+  // A plan turn runs the CLI in its read-only plan mode, on the model button's model like any other turn;
+  // a question turn (Q) runs read-only too, by claudeCli.ts's limits.
   const planning = session.planMode === true;
+  const questioning = !planning && session.questionMode === true;
   const { model, effort, advisor } = modelChoice(session.model);
   // An N turn: agy runs it, not Claude Code. Each CLI keeps its own conversation of the session.
   const gemini = isGemini(model);
@@ -532,7 +539,7 @@ async function runTurn(project: Project, session: ClaudeSession, prompt: string,
     id: randomUUID(), prompt, response: "", createdAt: Date.now(), completedAt: null, model, modelId: "", effort, advisor,
     tokensIn: 0, tokensOut: 0, contextWindow: windows[model] ?? defaultContextWindow(model), contextUsed: priorContext, cleared: false,
     finished: false, stopped: false, error: null, costUsd: null, cliCostTotal: null, stopReason: null, turns: 0,
-    maxTurns: LIMITS.maxTurns, durationMs: 0, ponySkips: [], ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(planning ? { plan: true } : {}),
+    maxTurns: LIMITS.maxTurns, durationMs: 0, ponySkips: [], ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(planning ? { plan: true } : {}), ...(questioning ? { question: true } : {}),
   };
   session.updatedAt = Date.now();
   session.turns.push(turn);
@@ -580,6 +587,7 @@ async function runTurn(project: Project, session: ClaudeSession, prompt: string,
       },
       modelId: `${model}-${effort}`,
       planning,
+      questioning,
       workspacePath,
       maxTurns: LIMITS.maxTurns,
       priorContextTokens: priorContext,
@@ -599,7 +607,7 @@ async function runTurn(project: Project, session: ClaudeSession, prompt: string,
       hasPriorTurns: !wasFirstPrompt,
       priorContextTokens: priorContext,
       priorCostTotal: priorCost,
-      limits: planning ? { ...LIMITS, permissionMode: "plan" } : LIMITS,
+      limits: { ...LIMITS, permissionMode: permissionModeOf(session) },
       longTools: false,
       fastMode: false,
       advisor,
@@ -1162,7 +1170,8 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
       if (last?.plan) {
         last.planClosed = true;
       }
-      session.planMode = body.on === true;
+      session.planMode = body.mode === "plan";
+      session.questionMode = body.mode === "question";
       break;
     }
     default:

@@ -233,7 +233,7 @@ Drop files from Explorer: they join the prompt.
 Click: select this block and open its box; on the selected bar, open or close the box.
 Ctrl-click: show the whole prompt, or one line again.
 Alt-click: copy the prompt (on a picture or file icon: its pictures and files instead).
-Hover: model and time it ran with, PLAN first when it was a plan turn, and the prompt.
+Hover: model and time it ran with, PLAN or QUESTION first when it was a plan or question turn, and the prompt.
 The number at its far left counts the session's blocks from 1.
 Enter (outside a text box): open or close the last block's box; with another block selected, select the last one first.
 
@@ -292,10 +292,12 @@ Alt-click: the previous tab is shown for the shot.
 The picture waits in the prompt box; click its icon to see or crop it, ctrl-click to remove it.
 
 @plan button
-Click: plan mode on (P) or off (-). While it shows P every prompt becomes a read-only plan turn, on the model button's model; the response is the plan, with a yellow line under it saying it waits for an answer.
+Click: step from off (-) to question mode (Q) to plan mode (P) and back to off.
+While it shows Q every prompt is a read-only question turn: Claude can't edit or write files, and Bash runs only read-only commands (a hook refuses the rest). On N, Gemini runs in its own plan mode, told to answer and change nothing.
+While it shows P every prompt becomes a read-only plan turn, on the model button's model; the response is the plan, with a yellow line under it saying it waits for an answer.
 Enter in the empty prompt box: approve the plan. This turns plan mode off and starts the turn that carries it out.
 Typed text and Ctrl+Enter: another plan turn, to change the plan.
-Click while a plan waits: the planning is over and the next prompt is an ordinary one.
+Click while a plan waits (P): the planning is over and the next prompt is an ordinary one.
 
 @model button
 Click: the next model, S, O, M, F, N and round again. S: Sonnet xhigh with Fable as advisor. O: Opus xhigh with Fable as advisor. M: Fable medium, no advisor. F: Fable xhigh, no advisor. N: Google's Gemini 4 Neon xhigh, no advisor, run by Antigravity's agy instead of Claude Code (agy must be installed and signed in on the tab's host). The hover says which.

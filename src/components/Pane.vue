@@ -174,7 +174,7 @@ function render(): void {
     // is set to now, and when it was sent.
     const ranAs = [shortModel(turn.model), turn.effort, turn.advisor && `advisor ${shortModel(turn.advisor)}`, shortModel(turn.modelId)].filter(Boolean).join(" / ");
     const sent = new Date(turn.createdAt).toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-    bar.title = `${turn.plan ? "PLAN   " : ""}${ranAs}   ${sent}\n${typed}`;
+    bar.title = `${turn.plan ? "PLAN   " : turn.question ? "QUESTION   " : ""}${ranAs}   ${sent}\n${typed}`;
     bar.dataset.help = "bar";
     const boxShown = index === anchorIndex && boxOpen;
     // The block's number in its session, from 1, at the bar's far left.
@@ -589,8 +589,10 @@ function nextModel(): void {
   const next = TURN_MODELS[(TURN_MODELS.indexOf(props.session?.model ?? "opus") + 1) % TURN_MODELS.length];
   post(props.tab, "model", { sessionId: props.session?.id, model: next }).catch(report);
 }
+// The plan button steps - (off), Q (question mode), P (plan mode), then back to -.
 function togglePlan(): void {
-  post(props.tab, "planMode", { sessionId: props.session?.id, on: !props.session?.planMode }).catch(report);
+  const mode = props.session?.planMode ? "" : props.session?.questionMode ? "plan" : "question";
+  post(props.tab, "planMode", { sessionId: props.session?.id, mode }).catch(report);
 }
 
 // Enter on an empty prompt while a plan waits approves it: the backend turns plan mode off with the
@@ -1751,7 +1753,7 @@ onBeforeUnmount(() => {
           <div class="group">
             <button class="stop" data-help="stop button" :class="{ stopping: stopping && active }" aria-label="Stop" :disabled="!active" @click="stop">&#x25AA;</button>
             <button data-help="Cap button" :disabled="capturing || session?.trashed" @mousedown.prevent @click="capture">Cap</button>
-            <button class="pick" data-help="plan button" aria-label="plan mode" :title="session?.planMode ? 'Plan mode on: every prompt is a read-only plan turn' : 'Plan mode off'" :disabled="!session || session.trashed" @mousedown.prevent @click="togglePlan">{{ session?.planMode ? "P" : "-" }}</button>
+            <button class="pick" data-help="plan button" aria-label="plan or question mode" :title="session?.planMode ? 'Plan mode on: every prompt is a read-only plan turn' : session?.questionMode ? 'Question mode on: every prompt is a read-only turn, with no edits and only read-only Bash commands' : 'Plan and question modes off'" :disabled="!session || session.trashed" @mousedown.prevent @click="togglePlan">{{ session?.planMode ? "P" : session?.questionMode ? "Q" : "-" }}</button>
             <button class="pick" data-help="model button" aria-label="model" :title="'Turns run on ' + modelChoice(session ? session.model : draftModel, modelPicks[tab.host]?.names).title" :disabled="!session || session.trashed" @mousedown.prevent @click="nextModel">{{ (session ? session.model ?? "opus" : draftModel)[0].toUpperCase() }}</button>
           </div>
         </div>

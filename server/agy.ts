@@ -155,6 +155,8 @@ export interface AgyRunOptions {
   modelId: string;
   // A plan turn: agy's read-only plan mode.
   planning: boolean;
+  // A question turn (Q): agy has no such mode, so it runs in plan mode told to answer, not plan.
+  questioning: boolean;
   workspacePath: string;
   maxTurns: number;
   priorContextTokens: number;
@@ -180,6 +182,7 @@ const SYSTEM_PROMPT = [
 ].join("\n");
 // agy's plan mode writes its plan to a file and ends on a pointer to it, which the page can't show.
 const PLAN_NOTE = "\n\n[This turn is in plan mode: change nothing. Make the complete plan your final message, in full, never a summary of a plan file or a link to one. The user approves it in the claude3 page.]";
+const QUESTION_NOTE = "\n\n[This turn is in question mode: read and answer, change nothing, and make no plan. If the prompt asks for a change, say what you would change and tell the user to switch the claude3 button off Q.]";
 
 export class AgyRunner {
   private readonly running = new Map<string, RunningTurn>();
@@ -348,12 +351,12 @@ export class AgyRunner {
         }
       }
       status.modelId = options.modelId;
-      await acp.call("session/set_mode", { sessionId: agyId, modeId: options.planning ? "plan" : "default" }, SETUP_MS);
+      await acp.call("session/set_mode", { sessionId: agyId, modeId: options.planning || options.questioning ? "plan" : "default" }, SETUP_MS);
       if (running.stopped) return;
       live = true;
       running.agyId = agyId;
       emitStatus();
-      reply = await acp.call("session/prompt", { sessionId: agyId, prompt: [{ type: "text", text: options.prompt + (options.planning ? PLAN_NOTE : "") }] });
+      reply = await acp.call("session/prompt", { sessionId: agyId, prompt: [{ type: "text", text: options.prompt + (options.planning ? PLAN_NOTE : options.questioning ? QUESTION_NOTE : "") }] });
     };
     let failure: unknown = null;
     if (clearing) {

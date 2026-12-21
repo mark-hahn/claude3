@@ -113,8 +113,6 @@ Backends:
   notifications, and the turn-finished toast and beep stop with no error. Vite's ports are pinned
   with strictPort for the same reason (5173 is tv's).
 - The CLI processes are children of the backend: restarting a backend cuts its running turns.
-  `./run` restarts any backend whose server code
-  changed; page-only changes never do.
 - The page and backends change the stream format together. A page ahead of its backends shows
   every tab as "No answer" with POSTs still working, until the deploy.
 - One event stream per backend, not per project: browsers allow about 6 connections per server,
@@ -154,10 +152,10 @@ Projects and sessions:
   only from `modelChoice`, by the session's `model` (S, O, M, F, N in the footer). Of Claude's only
   the plain names `sonnet`, `opus` and `fable` run, and `effortArgs` refuses `max`. The Models table is for
   reference and picks nothing.
-- Plan turns: a `-p` run has no ExitPlanMode tool, so the system prompt asks for the whole plan
-  as the final message. Approval (`PLAN_APPROVED`) clears `planMode` in the same request.
-  `canFollowUp` compares the permission mode, so a background-wait process from the other mode is
-  never reused.
+- Plan button (- Q P): a `-p` run has no ExitPlanMode tool, so the system prompt asks for the
+  whole plan as the final message; `PLAN_APPROVED` clears `planMode`. Q is claude3's own mode
+  "question": bypass, writing tools off, and `server/readOnlyBash.ts` as a fail-closed PreToolUse
+  hook on Bash (subagents' too); on N, agy's plan mode. `canFollowUp` compares the mode.
 
 Page:
 

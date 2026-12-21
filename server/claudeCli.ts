@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { fileURLToPath } from "url";
 import { CLI_MISSING, TOOL_DETAIL_MARK, TOOL_LINE_MARK, type ClaudePhase, type ClaudeRunResult, type ModelMap, type PonySkip, type RunningStatus } from "../shared/types.ts";
 
 // Ported from claude2's src/claudeCli.ts, which has the history behind most of what is here.
@@ -13,7 +14,14 @@ import { CLI_MISSING, TOOL_DETAIL_MARK, TOOL_LINE_MARK, type ClaudePhase, type C
 const DUMP_RAW_MESSAGES = false;
 
 const titleBudgetUsd = 0.25;
-const permissionModes = ["acceptEdits", "auto", "bypassPermissions", "dontAsk", "plan"];
+// "question" is claude3's own (the Q button), not the CLI's: see execute.
+const permissionModes = ["acceptEdits", "auto", "bypassPermissions", "dontAsk", "plan", "question"];
+// The Q turns' Bash hook, run by the node running this backend with its strip-types flag (win's node
+// 22 needs it for a .ts); forward slashes for Git Bash, which runs it on win (the hook's shell: "bash").
+// A hook that fails any other way than exit 2 lets the command run, so a node that can't start it at
+// all refuses too (`|| exit 2`).
+const READ_ONLY_HOOK = [process.execPath, ...process.execArgv.filter((arg) => arg.includes("strip-types")), fileURLToPath(new URL("./readOnlyBash.ts", import.meta.url))]
+  .map((part) => `"${part.replace(/\\/g, "/")}"`).join(" ") + " --hook || exit 2";
 
 export interface RunLimits {
   maxTurns: number;
@@ -215,6 +223,9 @@ export class ClaudeCliRunner {
     // as a stream-json message rather than raw text so that stdin stays open as a control channel
     // for the interrupt `stop` sends.
     const permissionMode = sanitizePermissionMode(options.limits.permissionMode);
+    // A question turn (Q) is an ordinary run without the tools that write or run other shells
+    // (SavePlugin and PowerShell are win's), and with every Bash call put to readOnlyBash.ts first.
+    const question = permissionMode === "question";
     const args = [
       "-p",
       "--output-format",
@@ -231,9 +242,10 @@ export class ClaudeCliRunner {
       mode === "resume" ? "--resume" : "--session-id",
       options.sessionId,
       "--permission-mode",
-      permissionMode,
+      question ? "bypassPermissions" : permissionMode,
       "--append-system-prompt",
-      claude3SystemPrompt(options.contextWindow, permissionMode === "plan"),
+      claude3SystemPrompt(options.contextWindow, permissionMode),
+      ...(question ? ["--disallowedTools", "Edit,Write,NotebookEdit,Monitor,PowerShell,SavePlugin"] : []),
     ];
     if (options.limits.maxBudgetUsd > 0) {
       args.push("--max-budget-usd", String(options.limits.maxBudgetUsd));
@@ -243,6 +255,9 @@ export class ClaudeCliRunner {
     // where it would reach every session on the machine. Always sent: the CLI reads "" as no
     // advisor, so none here overrides an advisorModel left in any settings file.
     const runSettings: Record<string, unknown> = { advisorModel: options.advisor ? sanitizeModel(options.advisor) : "" };
+    if (question) {
+      runSettings.hooks = { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", shell: "bash", command: READ_ONLY_HOOK }] }] };
+    }
     if (options.fastMode) {
       // A -p run only gets fast mode from its --settings.
       runSettings.fastMode = true;
@@ -836,7 +851,7 @@ export class ClaudeCliRunner {
       "--permission-mode",
       sanitizePermissionMode(options.permissionMode),
       "--append-system-prompt",
-      claude3SystemPrompt(options.contextWindow),
+      claude3SystemPrompt(options.contextWindow, options.permissionMode),
       "--settings",
       JSON.stringify(runSettings),
     ];
@@ -931,14 +946,17 @@ function mainModelWindow(modelUsage: Record<string, unknown> | undefined, modelI
   return window !== null && window > 0 ? window : null;
 }
 
-function claude3SystemPrompt(contextWindow: number, planning = false): string {
+function claude3SystemPrompt(contextWindow: number, permissionMode: string): string {
   return [
     "You are running in the claude3 web app, a browser page of tabs, one per project.",
     `The UI tracks a ${contextWindow.toLocaleString()} token context window for this session.`,
     // A -p run has no ExitPlanMode tool, so a plan is only ever what the final message says. Without
     // this the final message is a summary that points at the plan file, which the page can't show.
-    ...(planning
+    ...(permissionMode === "plan"
       ? ["This turn is in plan mode and the session has no ExitPlanMode tool (do not search for one). Make the complete plan your final message, in full, never a summary of a plan file. The user approves it in the claude3 page."]
+      : []),
+    ...(permissionMode === "question"
+      ? ["This turn is in question mode (the Q button): read and answer, change nothing. Edit, Write and NotebookEdit are off, and a hook refuses any Bash command that isn't read-only. If the prompt asks for a change, don't work around the limits: say what you would change and tell the user to switch the button off Q."]
       : []),
     // The sidebar's tool line is the Bash description; without one it falls back to the raw
     // command, which the user reads as a bug. The model drops the field for a whole session
