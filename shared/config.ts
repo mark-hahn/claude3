@@ -31,7 +31,6 @@ export interface Tab {
 export const FIRST_TABS: Tab[] = ([
   { label: "tv", host: "wsl", path: "/root/apps/tv" },
   { label: "tv srvr", host: "srv", path: "/root/dev/apps/tv" },
-  { label: "claude2", host: "wsl", path: "/root/apps/claude2" },
   { label: "claude3", host: "wsl", path: "/root/apps/claude3" },
   { label: "finance", host: "srv", path: "/root/dev/apps/finance" },
   { label: "ham win", host: "win", path: "C:\\Users\\mark\\apps\\ham" },
