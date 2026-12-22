@@ -35,7 +35,7 @@ Ctrl-G: open or close it from anywhere.
 The label counts the changed files; highlighted when there are any. Off when the folder is in no git repo.
 
 @Run button
-Click: run the project's ./run; its output shows in a dialog as it goes.
+Click: run the project's ./run; its output shows in a dialog as it goes, which closes by itself when the run ends well.
 Ctrl-click: force it: ./run with RESTART_VITE=1 and FORCE_DEPLOY=1, which restarts vite (reloading this page) and, in claude3, deploys and restarts every backend, copying every file whatever its version or time.
 In claude3, neither restarts a backend while another project has a session running on it: that host is left out and the run fails, naming the project.
 Highlighted when files changed since the last deploy.
@@ -309,7 +309,8 @@ Context used, in thousands of tokens. Red past where the CLI compacts it.
 Click: compact now (sends /compact), when nothing is running.
 
 @run output
-OK: hide the ./run output; the result brings it back when the run ends.
+The ./run output as it goes. It closes by itself when the run ends well; a failed run keeps it open, under its error.
+Esc or a click outside: hide it. The run carries on, and the Run button brings it back.
 
 @run error
 OK: close the failed ./run's error.

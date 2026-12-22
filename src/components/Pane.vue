@@ -624,7 +624,7 @@ const latest = computed(() => {
 // (claude3's ./run restarts a running vite) and FORCE_DEPLOY=1 (it deploys every host).
 // Its result shows in a <dialog> rather than window.alert so the font can be sized. claude3's own
 // ./run restarts vite, which reloads the page; unlike an alert the dialog doesn't hold that off,
-// so the text waits in sessionStorage until OK and is shown again on mount.
+// so a failed run's text waits in sessionStorage until its dialog is closed and is shown again on mount.
 const runKey = (): string => `runPop:${props.tab.id}`;
 // The dialog follows the end of its text unless it has been scrolled up. It opens only on the tab
 // on show: a modal dialog in a hidden tab would block the whole page with nothing to see.
@@ -635,7 +635,7 @@ function putRun(text: string): void {
   const following = !dialog.open || dialog.scrollHeight - dialog.scrollTop - dialog.clientHeight < 40;
   runText.value = plain(text);
   if (!props.active) return;
-  // A failed ./run also gets a dialog of its own on top, since the output's is easy to OK unread.
+  // A failed ./run also gets a dialog of its own on top, since the output's is easy to close unread.
   // An output that says no more than the failure (no ./run, say) gets the error dialog alone.
   const failure = sessionStorage.getItem(runFailKey());
   if (failure === runText.value) {
@@ -675,19 +675,25 @@ async function fixTips(failure: string): Promise<void> {
 function runFailure(head: string, output = ""): string {
   return [head, ...plain(output).split("\n").filter((line) => line.startsWith("!!"))].join("\n");
 }
-// While a ./run goes on, the dialog shows its output so far. OK hides that (the run carries on)
-// and the result opens the dialog again.
+// While a ./run goes on, the dialog shows its output so far. It has no button: Esc or a click
+// outside hides it (the run carries on), and a failed result opens it again.
 let runLive = false;
 function showRunLive(output: string): void {
   if (runLive) putRun(`./run in ${props.tab.label} running...\n\n${output}`);
 }
+// A ./run that worked closes its dialog by itself. A failed one keeps its output up, under the
+// error dialog, and in sessionStorage, so a reload shows both again until they are closed.
 function showRun(text: string, failure = ""): void {
   runLive = false;
   runState = "";
-  sessionStorage.setItem(runKey(), text);
-  if (failure) sessionStorage.setItem(runFailKey(), failure);
-  putRun(text);
   checkDeploySoon();
+  if (!failure) {
+    runPopEl.value!.close();
+    return runClosed();
+  }
+  sessionStorage.setItem(runKey(), text);
+  sessionStorage.setItem(runFailKey(), failure);
+  putRun(text);
 }
 function runClosed(): void {
   runLive = false;
@@ -714,7 +720,7 @@ let runState: "" | "asking" | "going" = "";
 // takes focus, so the Enter that dismisses the result can't land on it and run ./run again.
 // It asks the deploy-setup question first, as a prompt does, unless the caller already has
 // (the deploy warning's Deploy comes after a prompt's, and its list). With a ./run already going it starts no
-// second one: it brings the live output back up, which OK had hidden.
+// second one: it brings the live output back up, which Esc had hidden.
 async function runScript(restartVite: boolean, askSetup = true, force = false): Promise<void> {
   if (runState === "asking") return;
   if (runState === "going") {
@@ -1641,7 +1647,7 @@ onMounted(() => {
   window.addEventListener("keydown", onPageKey, true);
   render();
   const pendingRun = sessionStorage.getItem(runKey());
-  if (pendingRun !== null) showRun(pendingRun);
+  if (pendingRun !== null) putRun(pendingRun);
   const waitingRun = sessionStorage.getItem(runIdKey());
   if (waitingRun !== null) {
     runLive = true;
@@ -1681,9 +1687,8 @@ onBeforeUnmount(() => {
 <template>
   <div class="pane" :class="{ 'big-prompt-editor': bigPrompt }" @click.capture="copyCodeBlock" @dragenter.capture="dragFiles" @dragover.capture="dragFiles" @drop.capture="dragFiles">
     <div ref="historyEl" class="history" tabindex="-1" data-help="history" data-mode="history" @wheel="zoom"></div>
-    <dialog ref="runPopEl" closedby="any" class="run-pop" @close="runClosed">
+    <dialog ref="runPopEl" closedby="any" class="run-pop" data-help="run output" @close="runClosed">
       <pre>{{ runText }}</pre>
-      <form method="dialog" data-help="run output"><button autofocus>OK</button></form>
     </dialog>
     <dialog ref="runErrorEl" closedby="any" class="run-pop run-error" @close="runErrorClosed">
       <pre>{{ runErrorText }}</pre>
