@@ -114,7 +114,7 @@ export interface ClaudeSession {
   turns: ClaudeTurn[];
   // What graft has saved this session, as of its last finished turn. Absent until then.
   graftSavedUsd?: number;
-  // The footer's model button (S, O, M, F, N); see modelChoice. Absent, on a session from before 2026-12-09, is opus.
+  // The footer's model button (S, O, F, N; M on an old session); see modelChoice. Absent, on a session from before 2026-12-09, is opus.
   model?: TurnModel;
   // The model button was clicked or a prompt sent: the model is the user's now. Until then an empty
   // session's model follows its host's Default Model, or with none autoModel at every quota reading
@@ -169,11 +169,13 @@ export function sortModels(values: string[], ids: Record<string, string>): strin
   });
 }
 
-// The footer's model button steps through these in turn; its label is the first letter (S, O, M, F, N).
-// "medium" is not a model: it is Fable at medium effort, the one Claude pick that isn't xhigh.
+// The footer's model button steps through these in turn; its label is the first letter (S, O, F, N). The
+// Models pane's Default Model lists the same ones, and a backend takes no other pick.
 // "neon" is Google's Gemini 4 Neon, run by the Antigravity CLI (server/agy.ts), not by Claude Code.
-export const TURN_MODELS = ["sonnet", "opus", "medium", "fable", "neon"] as const;
-export type TurnModel = (typeof TURN_MODELS)[number];
+export const TURN_MODELS = ["sonnet", "opus", "fable", "neon"] as const;
+// "medium" (M) is Fable at medium effort. It left the pickers on 2026-12-22: nothing can choose it now, but a
+// session stored on it still shows M and runs on it until its model button is clicked.
+export type TurnModel = (typeof TURN_MODELS)[number] | "medium";
 // What a new session starts on while there is no quota reading to pick from (autoModel); a session with no
 // model stored, every one from before 2026-12-09, is O.
 export const NEW_SESSION_MODEL: TurnModel = "neon";
@@ -189,7 +191,7 @@ export const isGemini = (model: string): boolean => model.startsWith("gemini-");
 // old models. srv ran fable as 5.1 until 2026-11-29, from a stale 2.1.319 in ~/.local/bin (see the
 // architecture note's gotchas).
 //   S: Sonnet xhigh, Fable advisor    O (no model stored): Opus xhigh, Fable advisor
-//   M: Fable medium, no advisor       F: Fable xhigh, no advisor
+//   F: Fable xhigh, no advisor        M (old sessions only): Fable medium, no advisor
 // An advisor takes a model only: neither the CLI nor the API has an effort for it.
 // Max is never used: it cost 2.3x xhigh for no better result.
 // `names` (the host's list) only dresses the title: "Sonnet 5.5" for sonnet.

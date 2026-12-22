@@ -32,7 +32,7 @@
 //        gitHead { path, rev?, same? } -> { text, same? } (a file's text in the last commit, or in rev, a commit hash maybe with ^; path from the repo's top: "" when not in it, null when not text or too big; same, when asked: the file on disk is as rev has it)
 //        gitCommit { hash } -> { files: [{ x, y, path, from?, full }] } (the files that commit changed, against its first parent, as status entries)
 //        delete { sessionIds } -> {} (permanently remove those of them that are in the trash)
-//        model { sessionId, model } -> {} (sonnet, opus, medium, fable or neon, as TURN_MODELS: the session's model choice, the footer's model button; neon turns run on agy, server/agy.ts)
+//        model { sessionId, model } -> {} (sonnet, opus, fable or neon, as TURN_MODELS: the session's model choice, the footer's model button; neon turns run on agy, server/agy.ts)
 //        planMode { sessionId, mode } -> {} (the footer's plan button, mode "", "question" or "plan": with plan every prompt is a read-only plan turn,
 //                                          with question a read-only Q turn (claudeCli.ts); `prompt` with approve: true is
 //                                          Enter on an empty prompt with a plan waiting: it turns plan mode off and sends PLAN_APPROVED as an ordinary turn)
@@ -312,7 +312,7 @@ let modelNames: Record<string, string> = {};
 let modelIds: Record<string, string> = {};
 // The Models pane's Default Model, kept per host; absent (never picked here), new sessions follow autoModel.
 const DEFAULT_MODEL_FILE = path.join(DATA_DIR, "default-model");
-let defaultModel = TURN_MODELS.find((model) => fs.existsSync(DEFAULT_MODEL_FILE) && model === fs.readFileSync(DEFAULT_MODEL_FILE, "utf8").trim());
+let defaultModel: TurnModel | undefined = TURN_MODELS.find((model) => fs.existsSync(DEFAULT_MODEL_FILE) && model === fs.readFileSync(DEFAULT_MODEL_FILE, "utf8").trim());
 const modelPick = (): ModelList => ({ models, names: modelNames, ids: modelIds, defaultModel });
 function setModels(list: ModelList): void {
   ({ models, names: modelNames, ids: modelIds } = list);

@@ -1,7 +1,7 @@
 // Self-check for the markdown renderer, answer text and trash-list picking ported from claude2: `node src/render.check.mjs`.
 // The ports un-doubled every backslash of claude2's template-literal source, so a missed one shows here.
 import assert from "node:assert/strict";
-import { AUTH_FAILED, autoModel, awaitingPlan, compactLimit, defaultContextWindow, fableSide, fableSwitch, geminiCreditSpend, imageNote, modelChoice, modelPickLabel, olderCli, quotaSpend, shortModel, sortModels, turnModelCode, typedPrompt } from "../shared/types.ts";
+import { AUTH_FAILED, autoModel, awaitingPlan, compactLimit, defaultContextWindow, fableSide, fableSwitch, geminiCreditSpend, imageNote, modelChoice, modelPickLabel, olderCli, quotaSpend, shortModel, sortModels, TURN_MODELS, turnModelCode, typedPrompt } from "../shared/types.ts";
 import { extraBlankLines, headingEnter, joinLines } from "./blankLines.ts";
 import { cropRect } from "./cropRect.ts";
 import { modifiedLine } from "./diffLine.ts";
@@ -111,7 +111,9 @@ import * as path from "node:path";
   assert.equal(autoModel(live, live.at), "opus");
   // The Models pane's Default Model list, in the user's own example's form.
   assert.equal(modelPickLabel("opus"), "O: Opus / xhigh / advisor Fable");
-  assert.equal(modelPickLabel("medium"), "M: Fable / medium");
+  assert.equal(modelPickLabel("fable"), "F: Fable / xhigh");
+  // M (Fable medium) is in neither picker; a session stored on it still runs on it (modelChoice, below).
+  assert.deepEqual([...TURN_MODELS], ["sonnet", "opus", "fable", "neon"]);
   assert.equal(modelPickLabel("neon"), "N: Gemini 4 Neon / xhigh");
 }
 

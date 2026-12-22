@@ -149,7 +149,7 @@ Projects and sessions:
   task or Monitor event wakes the CLI for a turn of its own, and `claude3SystemPrompt` asks for a
   last message that stands alone.
 - Run settings are fixed in `LIMITS` (`server/main.ts`). A run's model, effort and advisor come
-  only from `modelChoice`, by the session's `model` (S, O, M, F, N in the footer). Of Claude's only
+  only from `modelChoice`, by the session's `model` (S, O, F, N in the footer). Of Claude's only
   the plain names `sonnet`, `opus` and `fable` run, and `effortArgs` refuses `max`. The Models table is for
   reference and picks nothing.
 - Plan button (- Q P): a `-p` run has no ExitPlanMode tool, so the system prompt asks for the
