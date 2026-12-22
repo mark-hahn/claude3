@@ -244,7 +244,7 @@ export class ClaudeCliRunner {
       "--permission-mode",
       question ? "bypassPermissions" : permissionMode,
       "--append-system-prompt",
-      claude3SystemPrompt(options.contextWindow, permissionMode),
+      claude3SystemPrompt(options.contextWindow, permissionMode, options.advisor),
       ...(question ? ["--disallowedTools", "Edit,Write,NotebookEdit,Monitor,PowerShell,SavePlugin"] : []),
     ];
     if (options.limits.maxBudgetUsd > 0) {
@@ -851,7 +851,7 @@ export class ClaudeCliRunner {
       "--permission-mode",
       sanitizePermissionMode(options.permissionMode),
       "--append-system-prompt",
-      claude3SystemPrompt(options.contextWindow, options.permissionMode),
+      claude3SystemPrompt(options.contextWindow, options.permissionMode, options.advisor),
       "--settings",
       JSON.stringify(runSettings),
     ];
@@ -946,7 +946,7 @@ function mainModelWindow(modelUsage: Record<string, unknown> | undefined, modelI
   return window !== null && window > 0 ? window : null;
 }
 
-function claude3SystemPrompt(contextWindow: number, permissionMode: string): string {
+function claude3SystemPrompt(contextWindow: number, permissionMode: string, advisor: string): string {
   return [
     "You are running in the claude3 web app, a browser page of tabs, one per project.",
     `The UI tracks a ${contextWindow.toLocaleString()} token context window for this session.`,
@@ -957,6 +957,11 @@ function claude3SystemPrompt(contextWindow: number, permissionMode: string): str
       : []),
     ...(permissionMode === "question"
       ? ["This turn is in question mode (the Q button): read and answer, change nothing. Edit, Write and NotebookEdit are off, and a hook refuses any Bash command that isn't read-only. If the prompt asks for a change, don't work around the limits: say what you would change and tell the user to switch the button off Q."]
+      : []),
+    // The API holds an advisor call made beside a client tool until the next request, and the CLI
+    // (2.1.354) leaves it out of that request, so it never runs: 13 of 44 calls, 2026-12-18 to -22.
+    ...(advisor
+      ? ["Call the advisor tool alone, never in the same message as another tool call. Claude Code drops an advisor call made beside another tool and it never runs. Wait for the other tools' results, then call it."]
       : []),
     // The sidebar's tool line is the Bash description; without one it falls back to the raw
     // command, which the user reads as a bug. The model drops the field for a whole session
