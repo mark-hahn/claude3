@@ -99,7 +99,19 @@ monaco.editor.addEditorAction({
   },
 });
 
+// Every editable editor types only what was typed: no closing bracket, quote or comment added
+// (markdown would turn < into <>), and no completion popup while typing. Ctrl-Space still asks
+// for one, and a bracket typed over a selection still wraps it.
+export const noAutoComplete: monaco.editor.IEditorOptions = {
+  autoClosingBrackets: "never",
+  autoClosingQuotes: "never",
+  autoClosingComments: "never",
+  quickSuggestions: false,
+  suggestOnTriggerCharacters: false,
+};
+
 export const editorOptions: monaco.editor.IStandaloneEditorConstructionOptions = {
+  ...noAutoComplete,
   language: "markdown",
   theme: "claude2",
   automaticLayout: true,
@@ -124,8 +136,7 @@ export const editorOptions: monaco.editor.IStandaloneEditorConstructionOptions =
   scrollBeyondLastLine: false,
   // Popups may overhang the box's frame instead of being clipped by it.
   fixedOverflowWidgets: true,
-  // VS Code's own markdown defaults: no completion popups while typing, no boxes on curly quotes.
-  quickSuggestions: false,
+  // VS Code's own markdown default: no boxes on curly quotes.
   unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false },
   // The textarea input path, as claude2 has it.
   editContext: false,

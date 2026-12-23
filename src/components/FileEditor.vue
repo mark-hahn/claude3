@@ -10,7 +10,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import type { HostName } from "../../shared/config.ts";
 import { postHost } from "../api.ts";
 import { copy } from "../copy.ts";
-import { addLineDots, addWheelZoom, followFontSize, monaco } from "../monaco.ts";
+import { addLineDots, addWheelZoom, followFontSize, monaco, noAutoComplete } from "../monaco.ts";
 import MdView from "./MdView.vue";
 
 // file.rendered: opened with the markdown view on (Files' ctrl-double-click on a .md).
@@ -156,7 +156,7 @@ onMounted(() => {
   // Monaco picks the language from the model's name and first line. The query keeps two editors
   // of one file from sharing a model name, which Monaco refuses.
   const model = monaco.editor.createModel(props.file.text, undefined, monaco.Uri.file(props.file.path).with({ query: String(Math.random()) }));
-  editor = monaco.editor.create(host.value!, { model, theme: "claude2", automaticLayout: true, fontSize: 14, minimap: { enabled: false }, lineNumbers: props.file.line ? "on" : "off", renderFinalNewline: "on", wordWrap: "on", scrollBeyondLastLine: false, lineDecorationsWidth: 14, glyphMargin: false, folding: false, editContext: false });
+  editor = monaco.editor.create(host.value!, { ...noAutoComplete, model, theme: "claude2", automaticLayout: true, fontSize: 14, minimap: { enabled: false }, lineNumbers: props.file.line ? "on" : "off", renderFinalNewline: "on", wordWrap: "on", scrollBeyondLastLine: false, lineDecorationsWidth: 14, glyphMargin: false, folding: false, editContext: false });
   if (props.file.line) {
     const line = Math.min(props.file.line, model.getLineCount());
     editor.setPosition({ lineNumber: line, column: 1 });
