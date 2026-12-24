@@ -74,6 +74,35 @@ export function textHits(root: HTMLElement, needle: string): { node: Text; offse
   return spots;
 }
 
+// Where the web addresses sit in a text. The punctuation that closes the sentence or the markup around an address is
+// not part of it, and neither is a ")" unless the address opens one.
+export function webAddresses(text: string): { start: number; end: number }[] {
+  return [...text.matchAll(/https?:\/\/\w[^\s<>"`]*/g)].map((match) => {
+    let url = match[0];
+    while (/[.,;:!?'*\]]$/.test(url) || (url.endsWith(")") && !url.includes("("))) url = url.slice(0, -1);
+    return { start: match.index, end: match.index + url.length };
+  });
+}
+
+// Every web address in a filled box becomes a link, whatever it sits in: prose, code, a tool line, raw text. A markdown
+// link already is one. main.ts's openLink answers the click.
+export function linkAddresses(box: HTMLElement): void {
+  const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  while (walker.nextNode()) if (!walker.currentNode.parentElement?.closest("a")) nodes.push(walker.currentNode as Text);
+  for (const node of nodes) {
+    // Last first, so a split leaves the offsets ahead of it good.
+    for (const { start, end } of webAddresses(node.data).reverse()) {
+      const address = node.splitText(start);
+      address.splitText(end - start);
+      const link = document.createElement("a");
+      link.href = address.data;
+      address.replaceWith(link);
+      link.appendChild(address);
+    }
+  }
+}
+
 // Fills a box with the response. With tools hidden that is the closing answer alone. With them
 // shown, where the run marked the start of its answer, it sits under a rule of its own.
 // openCalls holds turnId:n for the tool lines showing their detail. search: lower-case text whose

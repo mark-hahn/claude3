@@ -14,7 +14,7 @@ import { cropRect } from "../cropRect.ts";
 import { addLineDots, addListKeys, addWheelZoom, editorOptions, followFontSize, monaco, untab } from "../monaco.ts";
 import { copiedItems, copy, copyCodeBlock, copyItems, type CopiedItems } from "../copy.ts";
 import { MessageHistory } from "../messageHistory.ts";
-import { answerText, fillBox, occurrences, renderMarkdown, shownText, textHits, withoutDetails } from "../render.ts";
+import { answerText, fillBox, linkAddresses, occurrences, renderMarkdown, shownText, textHits, withoutDetails } from "../render.ts";
 import { loadWaiting, saveWaiting, type Waiting } from "../waitingImages.ts";
 import { wheelZoom } from "../wheelZoom.ts";
 
@@ -321,11 +321,13 @@ function fillResponse(box: HTMLElement, turn: ClaudeTurn, tools: boolean, raw = 
     wait.textContent = PLAN_WAIT;
     box.appendChild(wait);
   }
-  if (!turn.error) return;
-  const note = document.createElement("div");
-  note.className = "error-note";
-  note.textContent = turn.error;
-  box.appendChild(note);
+  if (turn.error) {
+    const note = document.createElement("div");
+    note.className = "error-note";
+    note.textContent = turn.error;
+    box.appendChild(note);
+  }
+  linkAddresses(box);
 }
 
 function atBottom(el: HTMLElement): boolean {
@@ -1797,7 +1799,8 @@ onBeforeUnmount(() => {
 .pane .response.markdown hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
 /* Above the closing answer: heavier than a markdown rule so the two never get confused. */
 .pane .response.markdown hr.answer-rule { border-top: 2px solid #000; }
-.pane .response.markdown a { color: var(--ink); }
+/* Not draggable, so a drag that starts on a link selects its text like any other. */
+.pane .response a { color: var(--ink); -webkit-user-drag: none; }
 .pane .response.markdown code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1em; background: rgba(0,0,0,0.05); border-radius: 4px; padding: 1px 4px; }
 .pane .response.markdown pre { background: #f2f1ec; border: 1px solid var(--border); border-radius: 8px; margin: 0 0 10px; padding: 8px 10px; overflow: auto; }
 .pane .response.markdown pre code { background: none; padding: 0; white-space: pre; }

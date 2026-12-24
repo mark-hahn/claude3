@@ -88,7 +88,7 @@ export function keysHelp(): (string | Node)[] {
 
 // Window capture, ahead of every other listener: Monaco's middle-drag column select, xterm's mouse
 // reporting, Edge's autoscroll and the long presses never see the middle button. A link keeps it
-// (a new background tab). Shown on the release: a disabled button gets pointer events but no
+// (main.ts's openLink opens it). Shown on the release: a disabled button gets pointer events but no
 // auxclick, and a dialog opened by the press would see the release as a click on its backdrop.
 function middle(event: MouseEvent): void {
   const target = event.target as Element;

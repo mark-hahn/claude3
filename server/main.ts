@@ -15,7 +15,7 @@
 //        exportSessions -> { sessions, blobs } | importSessions { from, sessions, blobs } -> {} (the same move between hosts: blobs are the pictures' and files' bytes, base64 by their old paths; the importing project is tab)
 //        prompt  { prompt, images?, files? } -> { sessionId } (an empty sessionId starts a session; images are PNG data URIs, files AttachedFiles with a dataUri)
 //        capture { hideWindow } -> { dataUri } (a shot of the desktop; laptop backends only)
-//        openUrl { url } -> {} (an http(s) address in the Windows default browser, through explorer.exe; laptop backends only)
+//        openUrl { url } -> {} (an http(s) address in the Windows default browser, through rundll32's url.dll; laptop backends only)
 //        image { turnId, index } -> { dataUri } (a sent picture)
 //        stop | rename { name } | trash { trashed } | touch (updatedAt to now) | ctx -> { table }
 //        fork { turnId } -> { warning } (copy the session, then drop every run after that one; warning is "" when Claude's transcript went along)
@@ -879,9 +879,9 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
   if (name === "openUrl") {
     const url = String(body.url ?? "");
     if (!/^https?:\/\/[^\s"]+$/.test(url)) throw new Error("Not a web address.");
-    // explorer.exe hands the address to the Windows default browser, and no shell parses it (& is safe). It exits 1 even
-    // when that worked, so only a failure to start (a string code) is an error.
-    await new Promise<void>((resolve, reject) => execFile(WINDOWS_EXPLORER, [url], { timeout: 15_000 }, (error) => (error && typeof error.code !== "number" ? reject(error) : resolve())));
+    // url.dll hands the address to the Windows default browser, and no shell parses it (& is safe). Not explorer.exe,
+    // which opens the Documents folder for an address with "=" in it. Only a failure to start (a string code) is an error.
+    await new Promise<void>((resolve, reject) => execFile(WINDOWS_RUNDLL, ["url.dll,FileProtocolHandler", url], { timeout: 15_000 }, (error) => (error && typeof error.code !== "number" ? reject(error) : resolve())));
     return {};
   }
   if (name === "snips") {
@@ -1479,8 +1479,8 @@ async function describeChanges(project: Project): Promise<string> {
   return await runner.describeChanges(text, project.tab.path);
 }
 
-// Windows' own explorer: on WSL through interop, as capture.ts reaches PowerShell.
-const WINDOWS_EXPLORER = process.platform === "win32" ? "explorer.exe" : "/mnt/c/Windows/explorer.exe";
+// Windows' rundll32: on WSL through interop, as capture.ts reaches PowerShell.
+const WINDOWS_RUNDLL = process.platform === "win32" ? "rundll32.exe" : "/mnt/c/Windows/System32/rundll32.exe";
 
 function git(project: Project, ...args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {

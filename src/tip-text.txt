@@ -7,7 +7,8 @@ The text before a ": " at a line's or a sentence's start is shown in blue as wha
 acts on ("Ctrl-click: ..."), so a ": " goes only there.
 
 @global keys
-Middle-click: on any item, how it is used. Nothing on items that only show something. A link keeps its own middle-click (a new background tab).
+Middle-click: on any item, how it is used. Nothing on items that only show something. On a link it opens the link, as a click does.
+Click or middle-click on a link: open it in the Windows default browser (Firefox), never in this page's own. Every link on the page, and an editor's alt-clicked one.
 Ctrl-B: hide or show the sidebar.
 Ctrl-S: a new session, as +. On an empty new session with nothing typed, back to the session before it.
 Ctrl-G: open or close the Git popup.
@@ -255,6 +256,7 @@ Alt-click: copy all this prompt's pictures and files. Ctrl-V in any session's pr
 
 @box
 Click: select text.
+Click on a web address or a link: open it in the Windows default browser (Firefox). In every view, tool lines and code included.
 Ctrl-click: switch between the answer and the tool steps.
 Ctrl-Shift-click: the same, but the text is shown raw, not rendered as markdown.
 Alt-click: copy the whole box as shown.

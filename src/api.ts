@@ -30,6 +30,14 @@ export async function postHost<T = Record<string, unknown>>(host: HostName, acti
   return await answer<T>(host, res);
 }
 
+// A web address opens in the Windows default browser (Firefox), never in this page's own. A laptop backend hands it to
+// Windows: WSL's, or Windows' when that one doesn't do it. A failure shows in a dialog.
+export function openWeb(url: string): void {
+  postHost("wsl", "openUrl", { url })
+    .catch(() => postHost("win", "openUrl", { url }))
+    .catch((error) => say(error instanceof Error ? error.message : String(error)));
+}
+
 // A file dropped on the Files tree, its bytes streamed as they are.
 export async function upload(host: HostName, folder: string, file: File): Promise<void> {
   const query = new URLSearchParams({ folder, name: file.name });

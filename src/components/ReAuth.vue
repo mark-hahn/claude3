@@ -100,7 +100,7 @@ function onClose(): void {
     <div class="auth-title">Claude sign-in</div>
     <div v-for="(line, index) in results" :key="index" class="auth-line">{{ line }}</div>
     <form v-if="step" class="auth-step" @submit.prevent="sendCode">
-      <div v-if="step.url"><strong>{{ step.host }}:</strong> Copy link and paste it into a browser signed in to claude.ai (or <a :href="step.url" target="_blank" rel="noreferrer">open the sign-in page</a> here), approve, then paste the code it shows.</div>
+      <div v-if="step.url"><strong>{{ step.host }}:</strong> Copy link and paste it into a browser signed in to claude.ai (or <a :href="step.url" target="_blank" rel="noreferrer">open the sign-in page</a> in the Windows default browser), approve, then paste the code it shows.</div>
       <div v-else><strong>{{ step.host }}:</strong> starting…</div>
       <input ref="codeEl" v-model="code" data-help="Re-Auth code box" spellcheck="false" autocomplete="off" placeholder="authorization code" :disabled="!step.url || sending" />
       <div class="auth-buttons" data-help="Re-Auth buttons">

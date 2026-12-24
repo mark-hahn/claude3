@@ -8,6 +8,7 @@ import "monaco-editor/features/register.all";
 import "monaco-editor/editor/browser/coreCommands";
 import "monaco-editor/languages/definitions/register.all";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
+import { openWeb } from "./api.ts";
 import { headingEnter, joinLines } from "./blankLines.ts";
 import "./monaco.css";
 
@@ -15,6 +16,14 @@ export { monaco };
 type Editor = monaco.editor.IStandaloneCodeEditor;
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
+// An editor's alt-clicked web link opens where every link on the page does: the Windows default browser.
+monaco.editor.registerLinkOpener({
+  open: (resource) => {
+    if (!/^https?$/.test(resource.scheme)) return false;
+    openWeb(resource.toString(true));
+    return true;
+  },
+});
 const themeColors = { "editor.background": "#fcfcfb", foreground: "#000000", descriptionForeground: "#000000", "input.placeholderForeground": "#000000", "keybindingLabel.foreground": "#000000" };
 // Black wherever the stock light theme greys text: html delimiters, widget text, placeholders.
 monaco.editor.defineTheme("claude2", { base: "vs", inherit: true, rules: [{ token: "delimiter.html", foreground: "000000" }], colors: themeColors });

@@ -11,7 +11,7 @@ import { keepOpen } from "./keepOpen.ts";
 import { MessageHistory } from "./messageHistory.ts";
 import { pick } from "./pick.ts";
 import { ruleSources, ruleSpan } from "./ruleSource.ts";
-import { answerText, matchCount, occurrences, renderMarkdown } from "./render.ts";
+import { answerText, matchCount, occurrences, renderMarkdown, webAddresses } from "./render.ts";
 import { byName, folderName, foldersBetween, inOrder, nextTab, parentFolder, sameName } from "./tabList.ts";
 import { findBack, lineDots, STAMP } from "./termFind.ts";
 import { wheelZoom } from "./wheelZoom.ts";
@@ -292,6 +292,11 @@ assert.equal(renderMarkdown("- a\n  - b\n- c"), "<ul><li>a<ul><li>b</li></ul></l
 assert.equal(renderMarkdown("1. one\n2. two"), "<ol><li>one</li><li>two</li></ol>");
 assert.equal(renderMarkdown("| h1 | h2 |\n|---|---|\n| a | b |"), "<table><tr><th>h1</th><th>h2</th></tr><tr><td>a</td><td>b</td></tr></table>");
 assert.equal(renderMarkdown("> quoted\n\n---"), "<blockquote><p>quoted</p></blockquote><hr>");
+
+// Web addresses in text: closing punctuation and markup stay out, a ")" the address opened stays in.
+const addresses = (text) => webAddresses(text).map(({ start, end }) => text.slice(start, end));
+assert.deepEqual(addresses("see https://x.y/a?b=1&c=2#d, then (http://z.w/p). **https://q.r** [t](https://m.n/o)"), ["https://x.y/a?b=1&c=2#d", "http://z.w/p", "https://q.r", "https://m.n/o"]);
+assert.deepEqual(addresses("https://en.wikipedia.org/wiki/Foo_(bar) and <https://a.b> and https:// alone"), ["https://en.wikipedia.org/wiki/Foo_(bar)", "https://a.b"]);
 
 // Tools hidden: the work above the answer mark goes, and so do tool lines and graft tallies.
 const response = `${T}10:00:00 **Started:** Sat\nworking prose\n\n${A}\n\nThe answer.\n\n🌱 graft saved 1k\n${T}10:00:05 **Finished:** =======\n`;

@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import './style.css'
 import App from './App.vue'
 import './tooltip.ts'
+import { openWeb } from './api.ts'
 
 // Chromium gives focus back after a <dialog> closed with the mouse, but not the text box's caret,
 // so typing goes nowhere until focus really leaves and returns. Capture: close doesn't bubble.
@@ -26,6 +27,21 @@ window.addEventListener('keydown', (event) => {
   const button = dialog.querySelector<HTMLButtonElement>('button[autofocus]') ?? (buttons.length === 1 ? buttons[0] : null)
   if (button && !button.disabled) button.click()
 }, true)
+
+// Every link on the page opens in the Windows default browser (Firefox), never in this page's own, by its click and its
+// middle-click. Window capture, so what the link sits in (a box, a tool line) doesn't take the click as its own. An
+// alt-click stays the copy, and a drag that selected text in the link opens nothing.
+function openLink(event: MouseEvent): void {
+  const link = (event.target as HTMLElement).closest?.<HTMLAnchorElement>('a[href^="http"]')
+  if (!link || event.button > 1) return
+  event.preventDefault()
+  const selection = window.getSelection()
+  if (event.altKey || (selection && !selection.isCollapsed && selection.containsNode(link, true))) return
+  event.stopPropagation()
+  openWeb(link.href)
+}
+window.addEventListener('click', openLink, true)
+window.addEventListener('auxclick', openLink, true)
 
 // Firefox refuses this outside a click. Asked again each page load until answered.
 if (Notification.permission === 'default') {
