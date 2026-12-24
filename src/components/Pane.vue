@@ -692,8 +692,8 @@ async function fixTips(failure: string): Promise<void> {
 function runFailure(head: string, output = ""): string {
   return [head, ...plain(output).split("\n").filter((line) => line.startsWith("!!"))].join("\n");
 }
-// While a ./run goes on, the dialog shows its output so far. It has no button: Esc or a click
-// outside hides it (the run carries on), and a failed result opens it again.
+// While a ./run goes on, the dialog shows its output so far. Close (the Enter key), Esc or a
+// click outside hides it (the run carries on), and a failed result opens it again.
 let runLive = false;
 function showRunLive(output: string): void {
   if (runLive) putRun(`./run in ${props.tab.label} running...\n\n${output}`);
@@ -737,7 +737,7 @@ let runState: "" | "asking" | "going" = "";
 // takes focus, so the Enter that dismisses the result can't land on it and run ./run again.
 // It asks the deploy-setup question first, as a prompt does, unless the caller already has
 // (the deploy warning's Deploy comes after a prompt's, and its list). With a ./run already going it starts no
-// second one: it brings the live output back up, which Esc had hidden.
+// second one: it brings the live output back up, which Close had hidden.
 async function runScript(restartVite: boolean, askSetup = true, force = false): Promise<void> {
   if (runState === "asking") return;
   if (runState === "going") {
@@ -1708,6 +1708,7 @@ onBeforeUnmount(() => {
     <div ref="historyEl" class="history" tabindex="-1" data-help="history" data-mode="history" @wheel="zoom"></div>
     <dialog ref="runPopEl" closedby="any" class="run-pop" data-help="run output" @close="runClosed">
       <pre>{{ runText }}</pre>
+      <form method="dialog"><button autofocus>Close</button></form>
     </dialog>
     <dialog ref="runErrorEl" closedby="any" class="run-pop run-error" @close="runErrorClosed">
       <pre>{{ runErrorText }}</pre>

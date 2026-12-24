@@ -278,7 +278,7 @@ Click: compact now (sends /compact), when nothing is running.
 
 @run output
 The ./run output as it goes. It closes by itself when the run ends well; a failed run keeps it open, under its error.
-Esc or a click outside: hide it. The run carries on, and the Run button brings it back.
+Close (the Enter key), Esc or a click outside: hide it. The run carries on, and the Run button brings it back.
 
 @run error
 OK: close the failed ./run's error.
