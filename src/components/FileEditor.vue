@@ -13,7 +13,7 @@ import { copy } from "../copy.ts";
 import { addLineDots, addWheelZoom, followFontSize, monaco, noAutoComplete } from "../monaco.ts";
 import MdView from "./MdView.vue";
 
-// file.rendered: opened with the markdown view on (Files' ctrl-double-click on a .md).
+// file.rendered: opened with the markdown view on (Files' ctrl-double-click on a .md), or an .svg's picture (its double-click).
 const props = defineProps<{ active: boolean; file: { host: HostName; path: string; text: string; mtime: number; line?: number; rendered?: boolean } }>();
 
 const note = ref("");
@@ -42,11 +42,15 @@ const md = ref(false);
 const mdText = ref("");
 const mdSize = ref(14);
 const mdView = ref<InstanceType<typeof MdView>>();
+// An .svg shows its picture there instead (the same copy of the text, as a data URI), which takes the
+// focus as the markdown view does, so nothing typed lands in the editor underneath.
+const svg = /\.svg$/i.test(props.file.path);
+const svgView = ref<HTMLElement>();
 async function setMd(on: boolean): Promise<void> {
   md.value = on;
   if (on) mdText.value = editor!.getValue();
   await nextTick();
-  if (on) mdView.value?.focus();
+  if (on) (mdView.value ?? svgView.value)?.focus();
   else editor?.focus();
 }
 // Capture phase, so Monaco never sees the press.
@@ -197,7 +201,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="file-path" :class="{ tail }" data-help="Files editor path" @click="$event.altKey && copy(file.path, $event.currentTarget as HTMLElement)">{{ file.host }}: {{ file.path }}</div>
   <div v-if="note" class="file-note">{{ note }} <button v-if="refused" data-help="Files editor Reload" @click="reload">Reload</button></div>
-  <div class="file-text" data-help="Files editor" data-mode="Files editor" @keydown.capture="onKey"><div ref="host"></div><MdView v-show="md" ref="mdView" :text="mdText" :size="mdSize" /></div>
+  <div class="file-text" data-help="Files editor" data-mode="Files editor" @keydown.capture="onKey"><div ref="host"></div><img v-if="svg" v-show="md" ref="svgView" class="file-svg" :src="'data:image/svg+xml,' + encodeURIComponent(mdText)" alt="" draggable="false" tabindex="-1" data-help="svg view" data-mode="svg view" /><MdView v-else v-show="md" ref="mdView" :text="mdText" :size="mdSize" /></div>
 </template>
 
 <style scoped>
@@ -209,4 +213,6 @@ onBeforeUnmount(() => {
 .file-text:focus-within { outline: 2px solid var(--ink); outline-offset: -1px; border-color: transparent; }
 /* Inset just past the rounded corners, as the Snips' editor is. */
 .file-text > div { position: absolute; inset: 3px; }
+/* The .svg's picture in the markdown view's place: shrunk to fit, never enlarged. */
+.file-svg { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); object-fit: scale-down; background: var(--surface); outline: none; }
 </style>

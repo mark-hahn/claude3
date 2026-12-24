@@ -8,7 +8,7 @@ const startedTabs = new Set<string>();
 <script setup lang="ts">
 // The Files column, in the Snips' place: a VS Code-style tree on any host (the tab's to start) or, in file mode,
 // one file in FileEditor. Click a folder to open it, double-click to make it the root; double-click
-// a file to edit it, or ctrl-double-click a .md to read it rendered; alt-click copies the path; a long press shows all about it. Rows can be selected, remembered per root:
+// a file to edit it (a picture is shown over the column instead, until clicked, and an .svg opens in the editor as its picture), or ctrl-double-click a .md to read it rendered; alt-click copies the path; a long press shows all about it. Rows can be selected, remembered per root:
 // a click on a file selects just it, ctrl-click toggles any row, shift-click adds the run of files from the last one
 // (src/pick.ts); a click on a folder only opens or closes it, so only ctrl-click selects a folder. The keys act on them (keyDown); all but Delete need exactly one. Ctrl+Enter on a file adds it to the prompt, as the footer's File does.
 // Files dragged from Explorer land on the folder under them. The header's path row stands for the
@@ -541,9 +541,16 @@ function keyDown(event: KeyboardEvent): void {
   event.preventDefault();
 }
 
+// A picture file (the kinds in server/files.ts's PICTURES, by its name) is shown over the column, not edited:
+// its data URI, until a click on it.
+const picture = ref("");
 async function openRow(path: string, rendered: boolean, line = 0, host = treeHost.value): Promise<void> {
   note.value = "";
   try {
+    if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(path)) {
+      picture.value = (await postHost<{ dataUri: string }>(host, "attachFile", { path })).dataUri;
+      return;
+    }
     const reply = await postHost<{ mtime: number; text: string | null }>(host, "readFile", { path });
     if (reply.text === null) return;
     file.value = { host, path, text: reply.text, mtime: reply.mtime, rendered, line };
@@ -564,7 +571,8 @@ async function openPath(path: string, line: number, host = props.tab.host, dir =
 defineExpose({ openPath });
 
 function doubleClickRow(row: Row, event: MouseEvent): void {
-  const rendered = event.ctrlKey && !row.dir && /\.md$/i.test(row.name);
+  // An .svg opens as its picture; a .md opens rendered with ctrl. Ctrl-Alt-X in the editor flips either to its text.
+  const rendered = !row.dir && (/\.svg$/i.test(row.name) || (event.ctrlKey && /\.md$/i.test(row.name)));
   if ((event.ctrlKey && !rendered) || event.altKey || event.shiftKey) return;
   if (!row.dir) {
     select(row.path);
@@ -736,11 +744,15 @@ onBeforeUnmount(() => {
         <form method="dialog" data-help="file info"><button type="button" data-help="file info Reset" @click="resetName">Reset</button><button>OK</button></form>
       </dialog>
     </div>
+    <!-- Not draggable: dropped on the tree it would be uploaded as a file. -->
+    <img v-if="picture" class="files-picture" :src="picture" alt="" draggable="false" data-help="Files picture" @click="picture = ''" />
   </div>
 </template>
 
 <style scoped>
-.files { min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--page); }
+/* A picture over the whole column: shrunk to fit, never enlarged. */
+.files-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: scale-down; background: var(--page); cursor: pointer; }
+.files { position: relative; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--page); }
 .files-mode { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; outline: none; }
 .files-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .files-find { flex: none; display: flex; align-items: center; gap: 6px; }

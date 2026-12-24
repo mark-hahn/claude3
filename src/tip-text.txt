@@ -257,7 +257,7 @@ Alt-click: copy all this prompt's pictures and files. Ctrl-V in any session's pr
 @box
 Click: select text.
 Click on a web address or a link: open it in the Windows default browser (Firefox). In every view, tool lines and code included.
-Click on a file path: open the file in the Files pane, at the line a number after it names (name.ts:12), or go to the folder in its tree. In every view, tool lines and code included, and a markdown link to a file too. A path that isn't a full one is taken from the project's folder. A full path under a host's apps folder (/root/apps on wsl, /root/dev/apps on srv, C:\Users\mark\apps on win) opens on that host. Any other opens on the tab's host, or for a full path the tab's host lacks, on another that has it. A path found on no host gets a dialog.
+Click on a file path: open the file in the Files pane, at the line a number after it names (name.ts:12), or go to the folder in its tree. A picture is shown over the Files pane. In every view, tool lines and code included, and a markdown link to a file too. A path that isn't a full one is taken from the project's folder. A full path under a host's apps folder (/root/apps on wsl, /root/dev/apps on srv, C:\Users\mark\apps on win) opens on that host. Any other opens on the tab's host, or for a full path the tab's host lacks, on another that has it. A path found on no host gets a dialog.
 Ctrl-click: switch between the answer and the tool steps.
 Ctrl-Shift-click: the same, but the text is shown raw, not rendered as markdown.
 Alt-click: copy the whole box as shown.
@@ -512,11 +512,16 @@ Drop files from Explorer on a folder: they are uploaded there.
 Click a folder: open or close it. Click a file: select it.
 Ctrl-click: add or drop a row (folders too). Shift-click: add a run of files.
 Double-click a file: open it in the editor. Double-click a folder: make it the root.
+Double-click a picture (png, jpg, gif, webp, bmp): show it over the column, shrunk to fit if it is larger, never enlarged. A click on it closes it.
+Double-click an .svg: open it in the editor showing its picture (Ctrl-Alt-X flips to its text).
 Ctrl-double-click a .md: open it with the markdown view on (Ctrl-Alt-X flips it).
 Long press: everything about it (size, times, lines, totals).
 Alt-click: copy its path.
 Selected: Delete deletes it, after asking. F2: rename it. Ctrl+Enter: add the file to the prompt.
 Ctrl-C / Ctrl-X: copy / cut it to the Windows clipboard.
+
+@Files picture
+Click: close the picture.
 
 @file info
 Reset: put the name back to what it was when this opened.
@@ -533,8 +538,12 @@ Click: put the name back to what it was when this opened.
 Saved half a second after typing; read again when the file changes.
 With the last line in view it follows the file's end (path yellow).
 Ctrl-D: delete the line. Ctrl-J: join lines. Ctrl-F: find. Ctrl-wheel: text size.
-Ctrl-Alt-X: show the text as markdown, and back.
+Ctrl-Alt-X: show the text as markdown, and back. In an .svg file, show its picture instead.
 Line dot: click selects the line, drag selects lines, shift-click extends.
+
+@svg view
+The .svg being edited, shown as its picture: shrunk to fit if it is larger, never enlarged; drawn again when the file changes on disk.
+Ctrl-Alt-X: back to the text.
 
 @Files editor path
 Alt-click: copy the file's path.
