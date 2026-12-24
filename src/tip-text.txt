@@ -42,7 +42,7 @@ In claude3, neither restarts a backend while another project has a session runni
 Highlighted when files changed since the last deploy.
 
 @Tabs button
-Click: the Tabs dialog: create, open, close, rename or delete projects.
+Click: the Tabs dialog: create, open, rename or delete projects.
 Ctrl-click: open every closed project that has a red or green dot, no dialog.
 Light red: a project has its Git or Run button highlighted. Light green: a project has a session running.
 
@@ -133,7 +133,7 @@ Enter: create the project, as Create.
 Click: create the project from the host, Path and name, and show its tab behind the dialog.
 
 @Tabs project name
-Click: open the project (and close the dialog), or close it if open.
+Click: show the project, opening it if closed, and close the dialog. To close a project, ctrl-click its tab.
 Drag: move it up or down the list. The tabs along the top follow the same order, which this browser keeps.
 Long press: rename it.
 Ctrl-click: delete the project, after a dialog that asks where its sessions go. Its folder is left alone.

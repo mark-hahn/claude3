@@ -63,7 +63,7 @@ const sidebarAsked = ref(0);
 // review of a Log pane commit). Per tab: log view mode is on, and the Log button has a red border.
 const logViewEnd = ref(0);
 const logView = reactive<Record<string, boolean>>({});
-// Ctrl-click closes the project, as a click on its name in the Tabs dialog does. The tab goes when
+// Ctrl-click closes the project. The tab goes when
 // the backend's new list comes down; a project with a session running is refused.
 function clickTab(tab: Tab, event: MouseEvent): void {
   logViewEnd.value++;

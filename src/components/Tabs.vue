@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The tab row's Tabs button and its dialog: a new project (host, folder, name) above the list of
-// every project. Clicking a name opens or closes its project, dragging it moves it, holding it renames, ctrl-click
+// every project. Clicking a name shows its project, opening it if closed, dragging it moves it, holding it renames, ctrl-click
 // deletes it for good. Each change goes to the project's backend and the new list comes back down
 // the event stream, so the dialog always shows what the backend really did.
 import { computed, ref, watch } from "vue";
@@ -139,9 +139,7 @@ const unpress = (): void => window.clearTimeout(pressTimer);
 function clickName(tab: Tab, event: MouseEvent): void {
   if (held) return;
   if (event.ctrlKey) return remove(tab);
-  const open = !tab.open;
-  attempt(post(tab, "openProject", { open }).then(() => {
-    if (!open) return;
+  attempt((tab.open ? Promise.resolve() : post(tab, "openProject", { open: true })).then(() => {
     emit("show", tab.host, tab.path);
     dialog.value?.close();
   }));
