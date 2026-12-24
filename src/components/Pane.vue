@@ -1454,7 +1454,8 @@ async function showSentImage(turn: ClaudeTurn, index: number): Promise<void> {
 }
 
 // claude2's crop. A drag cuts the rectangle out on a canvas and the crop is the picture from then
-// on; a click that never moved pops back to what the last crop replaced. Pointer capture on the
+// on; a click that never moved pops back to what the last crop replaced, or with none closes the
+// popup, as a click on a sent picture does (the frame's @click). Pointer capture on the
 // frame, not the image, so a drag can start off the picture and end outside the window.
 let cropDrag: { x: number; y: number; moved: boolean } | null = null;
 function cropTo(from: { x: number; y: number }, to: PointerEvent) {
@@ -1494,7 +1495,8 @@ function cropUp(event: PointerEvent): void {
   if (!started) return;
   cropCancel();
   if (!started.moved) {
-    if (popStack.length <= 1) return;
+    // After this press's own click event, which would else land on the page under the popup.
+    if (popStack.length <= 1) return void window.setTimeout(() => imagePopEl.value?.close());
     popStack.pop();
   } else {
     const rect = cropTo(started, event);
@@ -1730,10 +1732,10 @@ onBeforeUnmount(() => {
     <dialog ref="imagePopEl" closedby="any" class="img-pop" @close="popSrc = ''">
       <div class="img-title">
         <strong>{{ popLabel }}</strong>
-        <span>{{ !popEditable ? "already sent, shown only" : popDepth ? "drag to crop, click to undo a crop" : "drag to crop" }}</span>
+        <span>{{ !popEditable ? "already sent, click to close" : popDepth ? "drag to crop, click to undo a crop" : "drag to crop, click to close" }}</span>
         <form method="dialog" data-help="image popup Close"><button autofocus>Close</button></form>
       </div>
-      <div ref="popFrameEl" class="img-frame" data-help="image popup picture" :class="{ readonly: !popEditable }" @pointerdown="cropDown" @pointermove="cropMove" @pointerup="cropUp" @pointercancel="cropCancel">
+      <div ref="popFrameEl" class="img-frame" data-help="image popup picture" :class="{ readonly: !popEditable }" @pointerdown="cropDown" @pointermove="cropMove" @pointerup="cropUp" @pointercancel="cropCancel" @click="popEditable || imagePopEl?.close()">
         <img ref="popImageEl" :src="popSrc" alt="" draggable="false" />
         <div ref="popSelEl" class="img-sel" hidden></div>
       </div>
@@ -1893,7 +1895,7 @@ onBeforeUnmount(() => {
 /* position: relative so the crop rectangle can be laid over the picture; the image stays a direct
    grid item, which is what lets its max-height resolve against the frame. */
 .pane .img-frame { position: relative; flex: 1; min-height: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); display: grid; place-items: center; overflow: auto; padding: 8px; cursor: crosshair; user-select: none; }
-.pane .img-frame.readonly { cursor: default; }
+.pane .img-frame.readonly { cursor: pointer; }
 .pane .img-frame img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; touch-action: none; }
 .pane .img-sel { position: absolute; border: 2px solid #1a6fd4; background: rgba(26,111,212,0.16); pointer-events: none; }
 </style>

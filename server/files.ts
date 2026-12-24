@@ -100,16 +100,22 @@ async function findAll(root: string, text: string, nodeModules: boolean, gone?: 
 }
 
 // text is left out when the file is still the version known, and null when it can't be edited
-// here: too big, binary, or not UTF-8, which a save would corrupt.
-async function readText(file: string, known: number): Promise<{ mtime: number; text?: string | null }> {
+// here: too big, binary, or not UTF-8, which a save would corrupt. why then says which, for the page to show.
+async function readText(file: string, known: number): Promise<{ mtime: number; text?: string | null; why?: string }> {
   const { mtimeMs: mtime, size } = await fs.promises.stat(file);
   if (mtime === known) {
     return { mtime };
   }
   if (size >= MAX_EDITABLE) {
-    return { mtime, text: null };
+    return { mtime, text: null, why: `Too big to open: ${size.toLocaleString()} bytes, and the editor's limit is ${MAX_EDITABLE.toLocaleString()}.` };
   }
-  return { mtime, text: asText(await fs.promises.readFile(file)) };
+  const bytes = await fs.promises.readFile(file);
+  const text = asText(bytes);
+  if (text !== null) {
+    return { mtime, text };
+  }
+  const why = bytes.includes(0) ? "Binary file: it holds bytes that aren't text" : "Not UTF-8 text: the editor would show it wrong";
+  return { mtime, text, why: `${why}, and a save would corrupt it.` };
 }
 
 // Null for a binary file or one not in UTF-8.

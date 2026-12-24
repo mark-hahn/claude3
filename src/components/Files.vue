@@ -28,11 +28,11 @@ import { wheelZoom } from "../wheelZoom.ts";
 import FileEditor from "./FileEditor.vue";
 import FolderPicker from "./FolderPicker.vue";
 
-// fileMode: App's column is showing the file. openFile asks for that; App's Files button leaves it.
+// fileMode: App's column is showing the file. openFile asks for that; closeFile (a click on an .svg's picture) and App's Files button leave it.
 // active: this is the tab on show; a tab out of sight stops asking the backend.
 const props = defineProps<{ tab: Tab; active: boolean; fileMode: boolean }>();
 // attach: Ctrl+Enter on the one selected file, for the pane to add to its prompt.
-const emit = defineEmits<{ openFile: []; attach: [path: string, host: HostName] }>();
+const emit = defineEmits<{ openFile: []; closeFile: []; attach: [path: string, host: HostName] }>();
 const newProjectAt = inject("newProjectAt") as (host: HostName, folder: string) => void;
 // Sizes the tree; FileEditor's editor, and the markdown view over it, keep a size of their own.
 const zoom = wheelZoom("files-font-size");
@@ -544,6 +544,14 @@ function keyDown(event: KeyboardEvent): void {
 // A picture file (the kinds in server/files.ts's PICTURES, by its name) is shown over the column, not edited:
 // its data URI, until a click on it.
 const picture = ref("");
+// A message over the column for two seconds.
+const toast = ref("");
+let toastTimer = 0;
+function showToast(text: string): void {
+  toast.value = text;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (toast.value = ""), 2000);
+}
 async function openRow(path: string, rendered: boolean, line = 0, host = treeHost.value): Promise<void> {
   note.value = "";
   try {
@@ -551,8 +559,9 @@ async function openRow(path: string, rendered: boolean, line = 0, host = treeHos
       picture.value = (await postHost<{ dataUri: string }>(host, "attachFile", { path })).dataUri;
       return;
     }
-    const reply = await postHost<{ mtime: number; text: string | null }>(host, "readFile", { path });
-    if (reply.text === null) return;
+    const reply = await postHost<{ mtime: number; text: string | null; why?: string }>(host, "readFile", { path });
+    // No why from a backend not yet deployed with it.
+    if (reply.text === null) return showToast(reply.why ?? "Binary file: it can't be opened.");
     file.value = { host, path, text: reply.text, mtime: reply.mtime, rendered, line };
     emit("openFile");
   } catch (problem) {
@@ -666,7 +675,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="files" @wheel="!fileMode && zoom($event)" @dragover.prevent="dragOver" @dragleave="dragLeave" @drop.prevent="drop">
-    <FileEditor v-if="fileMode && file" :active="active" :file="file" />
+    <FileEditor v-if="fileMode && file" :active="active" :file="file" @close="emit('closeFile')" />
     <div v-show="!fileMode" ref="treeArea" class="files-mode" tabindex="-1" data-mode="Files tree" @keydown="keyDown">
       <div class="files-bar">
         <button data-help="Files New button" aria-label="New file" :disabled="many" @click="newFile($event.ctrlKey)"><svg class="files-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" /></svg></button>
@@ -746,12 +755,14 @@ onBeforeUnmount(() => {
     </div>
     <!-- Not draggable: dropped on the tree it would be uploaded as a file. -->
     <img v-if="picture" class="files-picture" :src="picture" alt="" draggable="false" data-help="Files picture" @click="picture = ''" />
+    <div v-if="toast" class="files-toast">{{ toast }}</div>
   </div>
 </template>
 
 <style scoped>
 /* A picture over the whole column: shrunk to fit, never enlarged. */
 .files-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: scale-down; background: var(--page); cursor: pointer; }
+.files-toast { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); z-index: 1; max-width: 90%; padding: 8px 14px; background: #ffd9a8; border: 1px solid #000; border-radius: 8px; font-size: 16px; color: #000; pointer-events: none; }
 .files { position: relative; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--page); }
 .files-mode { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; outline: none; }
 .files-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

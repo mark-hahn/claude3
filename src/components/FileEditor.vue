@@ -16,6 +16,9 @@ import MdView from "./MdView.vue";
 // file.rendered: opened with the markdown view on (Files' ctrl-double-click on a .md), or an .svg's picture (its double-click).
 const props = defineProps<{ active: boolean; file: { host: HostName; path: string; text: string; mtime: number; line?: number; rendered?: boolean } }>();
 
+// close: a click on an .svg's picture, back to the tree.
+const emit = defineEmits<{ close: [] }>();
+
 const note = ref("");
 const refused = ref(false);
 const host = ref<HTMLElement>();
@@ -201,7 +204,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="file-path" :class="{ tail }" data-help="Files editor path" @click="$event.altKey && copy(file.path, $event.currentTarget as HTMLElement)">{{ file.host }}: {{ file.path }}</div>
   <div v-if="note" class="file-note">{{ note }} <button v-if="refused" data-help="Files editor Reload" @click="reload">Reload</button></div>
-  <div class="file-text" data-help="Files editor" data-mode="Files editor" @keydown.capture="onKey"><div ref="host"></div><img v-if="svg" v-show="md" ref="svgView" class="file-svg" :src="'data:image/svg+xml,' + encodeURIComponent(mdText)" alt="" draggable="false" tabindex="-1" data-help="svg view" data-mode="svg view" /><MdView v-else v-show="md" ref="mdView" :text="mdText" :size="mdSize" /></div>
+  <div class="file-text" data-help="Files editor" data-mode="Files editor" @keydown.capture="onKey"><div ref="host"></div><img v-if="svg" v-show="md" ref="svgView" class="file-svg" :src="'data:image/svg+xml,' + encodeURIComponent(mdText)" alt="" draggable="false" tabindex="-1" data-help="svg view" data-mode="svg view" @click="emit('close')" /><MdView v-else v-show="md" ref="mdView" :text="mdText" :size="mdSize" /></div>
 </template>
 
 <style scoped>
@@ -214,5 +217,5 @@ onBeforeUnmount(() => {
 /* Inset just past the rounded corners, as the Snips' editor is. */
 .file-text > div { position: absolute; inset: 3px; }
 /* The .svg's picture in the markdown view's place: shrunk to fit, never enlarged. */
-.file-svg { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); object-fit: scale-down; background: var(--surface); outline: none; }
+.file-svg { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); object-fit: scale-down; background: var(--surface); outline: none; cursor: pointer; }
 </style>

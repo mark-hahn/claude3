@@ -352,8 +352,8 @@ OK: go ahead. Cancel: do nothing; Esc and a click on the gray do the same.
 Enter presses the button with the outline: Cancel for what can't be undone, else OK.
 
 @image popup picture
-Drag: crop the picture. Click: undo the last crop.
-A picture already sent is shown only.
+Drag: crop the picture. Click: undo the last crop, or with none close it.
+A picture already sent can't be cropped: a click closes it.
 
 @image popup Close
 Click: close.
@@ -513,7 +513,8 @@ Click a folder: open or close it. Click a file: select it.
 Ctrl-click: add or drop a row (folders too). Shift-click: add a run of files.
 Double-click a file: open it in the editor. Double-click a folder: make it the root.
 Double-click a picture (png, jpg, gif, webp, bmp): show it over the column, shrunk to fit if it is larger, never enlarged. A click on it closes it.
-Double-click an .svg: open it in the editor showing its picture (Ctrl-Alt-X flips to its text).
+Double-click an .svg: open it in the editor showing its picture (a click on it closes it, Ctrl-Alt-X flips to its text).
+Double-click a file the editor can't take (binary, not UTF-8, or 5MB and over): a two-second message says why.
 Ctrl-double-click a .md: open it with the markdown view on (Ctrl-Alt-X flips it).
 Long press: everything about it (size, times, lines, totals).
 Alt-click: copy its path.
@@ -543,7 +544,7 @@ Line dot: click selects the line, drag selects lines, shift-click extends.
 
 @svg view
 The .svg being edited, shown as its picture: shrunk to fit if it is larger, never enlarged; drawn again when the file changes on disk.
-Ctrl-Alt-X: back to the text.
+Click: close it, back to the tree. Ctrl-Alt-X: back to the text.
 
 @Files editor path
 Alt-click: copy the file's path.
