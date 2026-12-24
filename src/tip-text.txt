@@ -14,7 +14,7 @@ Ctrl-G: open or close the Git popup.
 Ctrl-Alt-Z: the big prompt editor on or off (the prompt box full height left of the history).
 Ctrl-Alt-X: in the big prompt editor, the prompt shown as markdown, and back.
 Enter: anywhere outside a text box or the footer, selects and opens the last block; again, opens or closes its box.
-Ctrl-wheel: text size of the history, the prompt box, the big prompt editor, Files tree and editor, Log, Tail, Snips and terminal (each with its markdown view), each remembered.
+Ctrl-wheel: text size of the history, the prompt box, the big prompt editor, Files tree and editor, Log, Snips and terminal (each with its markdown view), each remembered.
 Alt-click: copies a bar's prompt, a box's text, a code block or inline code, a card's name, a Files row's path, a Log row's message.
 In a dialog: Enter presses its default button, Esc or a click on the gray outside closes it.
 Ctrl-R: reload the page (also in the terminal).
@@ -54,11 +54,8 @@ Green dot: a session is responding. Light red dot: its Git or Run button is high
 Click: open or close the Files column (a tree of the project's folder). From the file editor, back to the tree.
 
 @Log button
-Click: open or close the Log pane, a graph of the project's commits. Off when the folder is in no git repo.
+Click: open or close the Log pane, a graph of the project's commits. It opens at full width, the column button's +. Off when the folder is in no git repo.
 A red border: log view mode (a click on a Log row). Opening a file from its diff leaves it on: a click here brings back the log, the popup, its file and diff. Closing the log or the popup, or a click on any other tab or tab row toggle, ends it.
-
-@Tail button
-Click: open or close the Tail pane: the end of the project's main log, live, for a quick check on how it is doing.
 
 @Term button
 Click: open or close the Term pane: up to three bash shells (Git Bash on win), the first in the project's folder.
@@ -79,7 +76,7 @@ Click: open or close the Settings pane (quotas, TokenEconomizer, models).
 Light red: the models list or a CLI version on a host changed since the Models tab last showed it (checked once an hour). Opening the Models tab clears it.
 
 @Rules button
-Click: open or close the Rules pane, the list of every rule the AI follows on the three hosts.
+Click: open or close the Rules pane, the list of every rule the AI follows on the three hosts. It opens at full width, the column button's +.
 
 @Rules add button
 Click: add an empty rule at the end of the list and put the cursor in it. It is scoped as the filters are set, or to this tab's project when no host or project is picked. A new rule is not reviewed.

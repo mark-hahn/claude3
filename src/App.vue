@@ -85,13 +85,14 @@ const noRepo = reactive<Record<string, boolean>>({});
 // Per tab: the name of its selected session, on show in the strip for the tab on show.
 const sessionNames = reactive<Record<string, string>>({});
 // The Files, Git graph, Snips and Settings share the column right of the pane, one at a time: "" (closed),
-// "files" (the tree), "file" (its editor), "git", "tail", "term", "snips" (the project's own), "snips-global" (Ctrl-click on the button), "rules", "keys" (the ? button) or "settings". Each tab has its own, and one
+// "files" (the tree), "file" (its editor), "git", "term", "snips" (the project's own), "snips-global" (Ctrl-click on the button), "rules", "keys" (the ? button) or "settings". Each tab has its own, and one
 // toggle each here acts on the tab on show. The toggle's name being "files", the Files button takes
-// the editor back to the tree.
+// the editor back to the tree. The Log and Rules open at full width, the column button's "+".
 const sides = reactive<Record<string, string>>({});
 const side = computed(() => sides[current.value] ?? "");
 function toggle(name: string): void {
   if (name !== "git") logViewEnd.value++;
+  if ((name === "git" || name === "rules") && side.value !== name) widen();
   sides[current.value] = side.value === name ? "" : name;
 }
 // The button between ? and the gear: its label is how the column of the tab on show is now, and a click
@@ -103,22 +104,25 @@ const lastSides: Record<string, string> = {};
 watch(sides, () => {
   for (const [id, name] of Object.entries(sides)) if (name) lastSides[id] = name.startsWith("file") ? "files" : name;
 });
+function setShare(share: number): void {
+  document.documentElement.style.setProperty("--side-share", String(share));
+  localStorage.setItem("claude3.sideShare", String(share));
+}
+function widen(): void {
+  wide.value = true;
+  setShare(1);
+}
 const columnNow = computed(() => (!side.value ? "0" : wide.value ? "+" : "-"));
 function stepColumn(): void {
   if (columnNow.value === "-") return toggle(side.value);
-  wide.value = columnNow.value === "0";
-  const setShare = (share: number): void => {
-    document.documentElement.style.setProperty("--side-share", String(share));
-    localStorage.setItem("claude3.sideShare", String(share));
-  };
-  setShare(1);
-  if (!wide.value) {
-    // How wide "+" gets is up to the grid, so it is measured, before anything is painted. A hidden sidebar measures 0.
-    const project = document.querySelector(".project:not(.offstage)")!;
-    const widest = window.innerWidth - project.querySelector(":scope > .side-divider")!.getBoundingClientRect().right;
-    setShare(widest / 2 / (window.innerWidth - project.querySelector<HTMLElement>(":scope > .sidebar")!.offsetWidth));
-  }
-  if (!side.value) toggle(lastSides[current.value] ?? "files");
+  const closed = !side.value;
+  widen();
+  if (closed) return toggle(lastSides[current.value] ?? "files");
+  // How wide "+" gets is up to the grid, so it is measured, before anything is painted. A hidden sidebar measures 0.
+  const project = document.querySelector(".project:not(.offstage)")!;
+  const widest = window.innerWidth - project.querySelector(":scope > .side-divider")!.getBoundingClientRect().right;
+  setShare(widest / 2 / (window.innerWidth - project.querySelector<HTMLElement>(":scope > .sidebar")!.offsetWidth));
+  wide.value = false;
 }
 // With no project open, the Snips, Rules, Keys and Settings have the page to themselves (the global Snips, a
 // project having none of its own). None needs a project, so this stand-in
@@ -172,7 +176,6 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
       <span v-if="paceOver" class="pace-over" data-help="over pace dollar">$</span>
       <button class="tab files-toggle" :class="{ active: side.startsWith('file') }" :aria-pressed="side.startsWith('file')" :disabled="!currentTab" data-help="Files button" @click="toggle('files')">Files</button>
       <button class="tab git-toggle" :class="{ active: side === 'git', 'log-view': logView[current] }" :aria-pressed="side === 'git'" :disabled="!currentTab || noRepo[current]" data-help="Log button" @click="toggle('git')">Log</button>
-      <button class="tab tail-toggle" :class="{ active: side === 'tail' }" :aria-pressed="side === 'tail'" :disabled="!currentTab" data-help="Tail button" @click="toggle('tail')">Tail</button>
       <button class="tab term-toggle" :class="{ active: side === 'term' }" :aria-pressed="side === 'term'" :disabled="!currentTab" data-help="Term button" @click="toggle('term')">Term</button>
       <button class="tab rules-toggle" :class="{ active: side === 'rules' }" :aria-pressed="side === 'rules'" data-help="Rules button" @click="toggle('rules')">Rules</button>
       <button class="tab snips-toggle" :class="{ active: side.startsWith('snips') }" :aria-pressed="side.startsWith('snips')" data-help="Snips button" @click="toggle($event.ctrlKey ? 'snips-global' : 'snips')">Snips</button>
@@ -211,7 +214,7 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
 /* One width for its three labels, so the buttons beside it stay put. */
 .tabs .column-step { width: 34px; padding: 3px 0; }
 .tabs .pace-over { align-self: center; color: #c62828; font-size: 18px; font-weight: bold; }
-.tabs .files-toggle.active, .tabs .git-toggle.active, .tabs .tail-toggle.active, .tabs .term-toggle.active, .tabs .snips-toggle.active, .tabs .rules-toggle.active, .tabs .keys-toggle.active, .tabs .settings-toggle.active { background: #cfe8ff; border-color: #8fb8e0; }
+.tabs .files-toggle.active, .tabs .git-toggle.active, .tabs .term-toggle.active, .tabs .snips-toggle.active, .tabs .rules-toggle.active, .tabs .keys-toggle.active, .tabs .settings-toggle.active { background: #cfe8ff; border-color: #8fb8e0; }
 /* Light red (the Tabs button's): the Models list or a CLI version changed since the Models pane last showed it. The open pane's blue wins. */
 .tabs .settings-toggle.due:not(.active) { background: #fbd9d9; border-color: #e4a7a7; }
 .tabs .settings-toggle.due:not(.active):hover:not(:disabled) { background: linear-gradient(var(--wash), var(--wash)), #fbd9d9; }
