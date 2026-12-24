@@ -446,6 +446,10 @@ Ctrl-wheel: text size.
 @Files Up button
 Click: make the root's parent folder the root (Back returns). Disabled at / or a drive's C:\.
 
+@Files Down button
+Click: scroll the tree to the next selected row, putting it near the top. After the last one, or at the bottom of the tree, back to the first.
+Selected rows in closed folders are skipped. Disabled when there are no others.
+
 @Files Back button
 Click: back to the previous root. Backspace in the tree does the same.
 

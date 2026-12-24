@@ -209,6 +209,18 @@ function selectAndReveal(path: string): Promise<void> {
   return reveal(path, wayTo(path));
 }
 
+// Down scrolls the next selected row to one row below the tree's top. Next is by where the tree is
+// scrolled now; at the bottom the rest are all on show, so it goes round to the first.
+function nextSelected(): void {
+  const box = tree.value;
+  if (!box) return;
+  const top = box.getBoundingClientRect().top;
+  const moves = [...box.querySelectorAll<HTMLElement>(".files-row.selected")].map((row) => row.getBoundingClientRect().top - top - row.offsetHeight);
+  const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 1;
+  // Over 2: a scroll lands on a whole pixel, and the tree has a border.
+  box.scrollTop += (atBottom ? undefined : moves.find((move) => move > 2)) ?? moves[0] ?? 0;
+}
+
 // After any listing under way has landed. A selection in a closed folder stays out of sight.
 const showSelection = (): Promise<void> => reveal([...selected.value][0] ?? "", []);
 
@@ -692,6 +704,9 @@ onBeforeUnmount(() => {
       <div class="files-bar">
         <button aria-label="Up" data-help="Files Up button" :disabled="!upFolder" @click="goUp">
           <svg viewBox="0 0 20 16"><path d="M10 15.5V1.5M5.5 6 10 1.5 14.5 6" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" /></svg>
+        </button>
+        <button aria-label="Next selected" data-help="Files Down button" :disabled="!selectedRows.length" @click="nextSelected">
+          <svg viewBox="0 0 20 16"><path d="M10 .5v14M5.5 10l4.5 4.5 4.5-4.5" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" /></svg>
         </button>
         <button aria-label="Back" data-help="Files Back button" :disabled="rootIdx < 0" @click="stepRoot(-1)">
           <svg viewBox="0 0 20 16"><path d="M1.5 5.5H14a4.5 4.5 0 0 1 0 9M6 10 1.5 5.5 6 1" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" /></svg>
