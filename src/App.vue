@@ -8,7 +8,6 @@ import { overPace } from "./overPace.ts";
 import { say } from "./say.ts";
 import Keys from "./components/Keys.vue";
 import Project from "./components/Project.vue";
-import Rules from "./components/Rules.vue";
 import Settings from "./components/Settings.vue";
 import Snips from "./components/Snips.vue";
 import Tabs from "./components/Tabs.vue";
@@ -85,14 +84,14 @@ const noRepo = reactive<Record<string, boolean>>({});
 // Per tab: the name of its selected session, on show in the strip for the tab on show.
 const sessionNames = reactive<Record<string, string>>({});
 // The Files, Git graph, Snips and Settings share the column right of the pane, one at a time: "" (closed),
-// "files" (the tree), "file" (its editor), "git", "term", "snips" (the project's own), "snips-global" (Ctrl-click on the button), "rules", "keys" (the ? button) or "settings". Each tab has its own, and one
+// "files" (the tree), "file" (its editor), "git", "term", "snips" (the project's own), "snips-global" (Ctrl-click on the button), "keys" (the ? button) or "settings". Each tab has its own, and one
 // toggle each here acts on the tab on show. The toggle's name being "files", the Files button takes
-// the editor back to the tree. The Log and Rules open at full width, the column button's "+".
+// the editor back to the tree. The Log opens at full width, the column button's "+".
 const sides = reactive<Record<string, string>>({});
 const side = computed(() => sides[current.value] ?? "");
 function toggle(name: string): void {
   if (name !== "git") logViewEnd.value++;
-  if ((name === "git" || name === "rules") && side.value !== name) widen();
+  if (name === "git" && side.value !== name) widen();
   sides[current.value] = side.value === name ? "" : name;
 }
 // The button between ? and the gear: its label is how the column of the tab on show is now, and a click
@@ -124,7 +123,7 @@ function stepColumn(): void {
   setShare(widest / 2 / (window.innerWidth - project.querySelector<HTMLElement>(":scope > .sidebar")!.offsetWidth));
   wide.value = false;
 }
-// With no project open, the Snips, Rules, Keys and Settings have the page to themselves (the global Snips, a
+// With no project open, the Snips, Keys and Settings have the page to themselves (the global Snips, a
 // project having none of its own). None needs a project, so this stand-in
 // only names the WSL backend to ask.
 const NO_TAB: Tab = { id: "", label: "", host: "wsl", path: "", open: false };
@@ -178,7 +177,6 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
       <button class="tab files-toggle" :class="{ active: side.startsWith('file') }" :aria-pressed="side.startsWith('file')" :disabled="!currentTab" data-help="Files button" @click="toggle('files')">Files</button>
       <button class="tab git-toggle" :class="{ active: side === 'git', 'log-view': logView[current] }" :aria-pressed="side === 'git'" :disabled="!currentTab || noRepo[current]" data-help="Log button" @click="toggle('git')">Log</button>
       <button class="tab term-toggle" :class="{ active: side === 'term' }" :aria-pressed="side === 'term'" :disabled="!currentTab" data-help="Term button" @click="toggle('term')">Term</button>
-      <button class="tab rules-toggle" :class="{ active: side === 'rules' }" :aria-pressed="side === 'rules'" data-help="Rules button" @click="toggle('rules')">Rules</button>
       <button class="tab snips-toggle" :class="{ active: side.startsWith('snips') }" :aria-pressed="side.startsWith('snips')" data-help="Snips button" @click="toggle($event.ctrlKey ? 'snips-global' : 'snips')">Snips</button>
       <button class="tab keys-toggle" :class="{ active: side === 'keys' }" :aria-pressed="side === 'keys'" aria-label="Keys" data-help="keys button" @mousedown.prevent @click="toggle('keys')">?</button>
       <button class="tab settings-toggle" :class="{ active: side === 'settings', due: modelsChanged }" :aria-pressed="side === 'settings'" aria-label="Settings" data-help="Settings button" @click="toggle('settings')">&#x2699;&#xFE0E;</button>
@@ -186,7 +184,6 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
     <Project v-for="tab in sorted" :key="tab.id" :class="{ offstage: tab.id !== current }" :tab="tab" :active="tab.id === current" @busy="(count) => (busy[tab.id] = count)" @highlighted="(on) => (highlighted[tab.id] = on)" @no-repo="(none) => (noRepo[tab.id] = none)" @session-name="(name) => (sessionNames[tab.id] = name)" :side="sides[tab.id] ?? ''" :focus-asked="focusAsked" :sidebar-asked="sidebarAsked" :log-view-end="logViewEnd" @log-view="(on) => (logView[tab.id] = on)" @close-side="sides[tab.id] = ''" @open-file="sides[tab.id] = 'file'" @show-files="sides[tab.id] = 'files'" />
     <Snips v-if="!currentTab && side.startsWith('snips')" class="alone" :tab="NO_TAB" shown :add-to-prompt="() => false" @close="sides[current] = ''" />
     <Settings v-if="!currentTab && side === 'settings'" class="alone" :tab="NO_TAB" active @close="sides[current] = ''" />
-    <Rules v-if="!currentTab && side === 'rules'" class="alone" :tab="NO_TAB" />
     <Keys v-if="!currentTab && side === 'keys'" class="alone" />
   </div>
 </template>
@@ -213,7 +210,7 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
 /* One width for its three labels, so the buttons beside it stay put. */
 .tabs .column-step { width: 34px; padding: 3px 0; margin-left: auto; font-weight: bold; }
 .tabs .pace-over { align-self: center; color: #c62828; font-size: 18px; font-weight: bold; }
-.tabs .files-toggle.active, .tabs .git-toggle.active, .tabs .term-toggle.active, .tabs .snips-toggle.active, .tabs .rules-toggle.active, .tabs .keys-toggle.active, .tabs .settings-toggle.active { background: #cfe8ff; border-color: #8fb8e0; }
+.tabs .files-toggle.active, .tabs .git-toggle.active, .tabs .term-toggle.active, .tabs .snips-toggle.active,.tabs .keys-toggle.active, .tabs .settings-toggle.active { background: #cfe8ff; border-color: #8fb8e0; }
 /* Light red (the Tabs button's): the Models list or a CLI version changed since the Models pane last showed it. The open pane's blue wins. */
 .tabs .settings-toggle.due:not(.active) { background: #fbd9d9; border-color: #e4a7a7; }
 .tabs .settings-toggle.due:not(.active):hover:not(:disabled) { background: linear-gradient(var(--wash), var(--wash)), #fbd9d9; }

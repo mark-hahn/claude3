@@ -97,6 +97,9 @@ interface RunningProcess {
 // ponytail: fixed grace, make it a setting if a real tool ever needs longer to unwind.
 const INTERRUPT_GRACE_MS = 15000;
 
+// An advisor call this soon after an unanswered one shares its line (the user's limit, 2026-12-24).
+const ADVISOR_REPEAT_MS = 10000;
+
 export class ClaudeCliRunner {
   private readonly running = new Map<string, RunningProcess>();
 
@@ -244,7 +247,7 @@ export class ClaudeCliRunner {
       "--permission-mode",
       question ? "bypassPermissions" : permissionMode,
       "--append-system-prompt",
-      claude3SystemPrompt(options.contextWindow, permissionMode, options.advisor),
+      claude3SystemPrompt(options.contextWindow, permissionMode),
       ...(question ? ["--disallowedTools", "Edit,Write,NotebookEdit,Monitor,PowerShell,SavePlugin"] : []),
     ];
     if (options.limits.maxBudgetUsd > 0) {
@@ -623,6 +626,13 @@ export class ClaudeCliRunner {
               }
               seenToolUses.add(blockId);
               if (advisorCall) {
+                // The CLI drops an advisor call made beside another tool, and Claude soon asks again.
+                // The new call takes over the dropped one's line when nothing has come between them.
+                const sinceLast = advisorWait ? Date.now() - advisorWait.startedAt : Infinity;
+                if (advisorWait && toolBatchOpen && responseText.length === advisorWait.end && sinceLast < ADVISOR_REPEAT_MS) {
+                  advisorWait = { ...advisorWait, id: blockId, startedAt: Date.now() };
+                  continue;
+                }
                 advisorWait = { ...appendToolLine(advisorLine(options.advisor)), id: blockId };
                 continue;
               }
@@ -851,7 +861,7 @@ export class ClaudeCliRunner {
       "--permission-mode",
       sanitizePermissionMode(options.permissionMode),
       "--append-system-prompt",
-      claude3SystemPrompt(options.contextWindow, options.permissionMode, options.advisor),
+      claude3SystemPrompt(options.contextWindow, options.permissionMode),
       "--settings",
       JSON.stringify(runSettings),
     ];
@@ -946,7 +956,7 @@ function mainModelWindow(modelUsage: Record<string, unknown> | undefined, modelI
   return window !== null && window > 0 ? window : null;
 }
 
-function claude3SystemPrompt(contextWindow: number, permissionMode: string, advisor: string): string {
+function claude3SystemPrompt(contextWindow: number, permissionMode: string): string {
   return [
     "You are running in the claude3 web app, a browser page of tabs, one per project.",
     `The UI tracks a ${contextWindow.toLocaleString()} token context window for this session.`,
@@ -957,11 +967,6 @@ function claude3SystemPrompt(contextWindow: number, permissionMode: string, advi
       : []),
     ...(permissionMode === "question"
       ? ["This turn is in question mode (the Q button): read and answer, change nothing. Edit, Write and NotebookEdit are off, and a hook refuses any Bash command that isn't read-only. If the prompt asks for a change, don't work around the limits: say what you would change and tell the user to switch the button off Q."]
-      : []),
-    // The API holds an advisor call made beside a client tool until the next request, and the CLI
-    // (2.1.354) leaves it out of that request, so it never runs: 13 of 44 calls, 2026-12-18 to -22.
-    ...(advisor
-      ? ["Call the advisor tool alone, never in the same message as another tool call. Claude Code drops an advisor call made beside another tool and it never runs. Wait for the other tools' results, then call it."]
       : []),
     // The sidebar's tool line is the Bash description; without one it falls back to the raw
     // command, which the user reads as a bug. The model drops the field for a whole session

@@ -29,10 +29,9 @@ What each control does is in `src/tip-text.txt`, not here.
 - Other server files: `files.ts` (Files actions, `POST /upload`), `logs.ts` (Tail),
   `term.ts` (Term ptys), `gitGraph.ts` (log graph, commit files, reword), `login.ts`
   (Re-Auth), `capture.ts` (screen shot), `quota.ts`, `tokenEconomizer.ts` (`~/.tokeneconomizer`
-  summary), `stamp.ts` (deploy stamps), `contextStats.ts` (`ctx`, unused by page), `rules.ts` (the
-  rules catalogue, and the generator of the `.claude/rules/generated.md` files).
+  summary), `stamp.ts` (deploy stamps), `contextStats.ts` (`ctx`, unused by page).
 - `src/App.vue`: the tab strip, the list of every project, and the right column's toggles (Files,
-  Log, Term, Snips, Rules, Keys, Settings: one column, its state per tab in `sides[id]`).
+  Log, Term, Snips, Keys, Settings: one column, its state per tab in `sides[id]`).
 - `src/components/Project.vue`: one tab: its events, session list, sidebar, dividers, and the
   row's + / G / R buttons.
 - `src/components/Pane.vue`: the conversation pane. History (bars and boxes) is built by script;
@@ -40,7 +39,7 @@ What each control does is in `src/tip-text.txt`, not here.
   and files.
 - Other components: `Tabs.vue`, `FolderPicker.vue`, `Files.vue` + `FileEditor.vue`, `Git.vue`
   (Git popup, commit review), `GitGraph.vue` (Log pane), `Tail.vue` (unused), `Term.vue`, `Snips.vue`,
-  `Rules.vue`, `Keys.vue`, `Settings.vue`, `ReAuth.vue`, `MdView.vue` (markdown laid over an editor).
+  `Keys.vue`, `Settings.vue`, `ReAuth.vue`, `MdView.vue` (markdown laid over an editor).
 - `src/api.ts`: `post` (a project's backend), `postHost` (a backend, no project needed), and the
   one event stream per backend (`connect`, `listen`).
 - Other page files: `render.ts` (response text to box, markdown), `monaco.ts` (shared Monaco
@@ -49,8 +48,7 @@ What each control does is in `src/tip-text.txt`, not here.
 - Checks: `*.check.mjs` (`src/render.check.mjs` covers most small page modules) and
   `claude-stats/test.mjs`, all run by `npm test`.
 - `claude-stats/server.mjs`: the stats server on hahnca.com (port 7313, pm2 `claude-stats`, data
-  in `~/.claude-stats/data.json`): the quota history and poll lease, the Snips' texts, and the rules
-  catalogue (`rules.jsonl` beside it). Plain
+  in `~/.claude-stats/data.json`): the quota history and poll lease, and the Snips' texts. Plain
   node, imports nothing from the repo. `./deploy stats` deploys it alone under its own version,
   so changing it restarts no backend.
 - `rig`: the headless test rig (`./rig up`, `./rig down`): a scratch copy with its own backend and
