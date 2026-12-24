@@ -174,13 +174,13 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
       </button>
       <span class="session-name">{{ sessionNames[current] }}</span>
       <span v-if="paceOver" class="pace-over" data-help="over pace dollar">$</span>
+      <button class="tab column-step" aria-label="Column width" :disabled="!currentTab" data-help="column button" @click="stepColumn">{{ columnNow }}</button>
       <button class="tab files-toggle" :class="{ active: side.startsWith('file') }" :aria-pressed="side.startsWith('file')" :disabled="!currentTab" data-help="Files button" @click="toggle('files')">Files</button>
       <button class="tab git-toggle" :class="{ active: side === 'git', 'log-view': logView[current] }" :aria-pressed="side === 'git'" :disabled="!currentTab || noRepo[current]" data-help="Log button" @click="toggle('git')">Log</button>
       <button class="tab term-toggle" :class="{ active: side === 'term' }" :aria-pressed="side === 'term'" :disabled="!currentTab" data-help="Term button" @click="toggle('term')">Term</button>
       <button class="tab rules-toggle" :class="{ active: side === 'rules' }" :aria-pressed="side === 'rules'" data-help="Rules button" @click="toggle('rules')">Rules</button>
       <button class="tab snips-toggle" :class="{ active: side.startsWith('snips') }" :aria-pressed="side.startsWith('snips')" data-help="Snips button" @click="toggle($event.ctrlKey ? 'snips-global' : 'snips')">Snips</button>
       <button class="tab keys-toggle" :class="{ active: side === 'keys' }" :aria-pressed="side === 'keys'" aria-label="Keys" data-help="keys button" @mousedown.prevent @click="toggle('keys')">?</button>
-      <button class="tab column-step" aria-label="Column width" :disabled="!currentTab" data-help="column button" @click="stepColumn">{{ columnNow }}</button>
       <button class="tab settings-toggle" :class="{ active: side === 'settings', due: modelsChanged }" :aria-pressed="side === 'settings'" aria-label="Settings" data-help="Settings button" @click="toggle('settings')">&#x2699;&#xFE0E;</button>
     </nav>
     <Project v-for="tab in sorted" :key="tab.id" :class="{ offstage: tab.id !== current }" :tab="tab" :active="tab.id === current" @busy="(count) => (busy[tab.id] = count)" @highlighted="(on) => (highlighted[tab.id] = on)" @no-repo="(none) => (noRepo[tab.id] = none)" @session-name="(name) => (sessionNames[tab.id] = name)" :side="sides[tab.id] ?? ''" :focus-asked="focusAsked" :sidebar-asked="sidebarAsked" :log-view-end="logViewEnd" @log-view="(on) => (logView[tab.id] = on)" @close-side="sides[tab.id] = ''" @open-file="sides[tab.id] = 'file'" @show-files="sides[tab.id] = 'files'" />
@@ -208,11 +208,10 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
 .tabs .sidebar-toggle { margin-left: 2px; }
 /* Each Project teleports its +, G (Git) and R (Run) here in a span, shown only for the tab on show. display: contents makes them the row's own flex items. */
 .tabs .project-buttons, .tabs .project-buttons > span { display: contents; }
-/* Takes the row's free space, so it is centered between the last tab and Files. A basis of 0 so it never wraps the row. */
+/* Takes the row's free space, so it is centered between the last tab and the column button. A basis of 0 so it never wraps the row. */
 .tabs .session-name { flex: 1 1 0; min-width: 0; align-self: center; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tabs .files-toggle { margin-left: auto; }
 /* One width for its three labels, so the buttons beside it stay put. */
-.tabs .column-step { width: 34px; padding: 3px 0; }
+.tabs .column-step { width: 34px; padding: 3px 0; margin-left: auto; font-weight: bold; }
 .tabs .pace-over { align-self: center; color: #c62828; font-size: 18px; font-weight: bold; }
 .tabs .files-toggle.active, .tabs .git-toggle.active, .tabs .term-toggle.active, .tabs .snips-toggle.active, .tabs .rules-toggle.active, .tabs .keys-toggle.active, .tabs .settings-toggle.active { background: #cfe8ff; border-color: #8fb8e0; }
 /* Light red (the Tabs button's): the Models list or a CLI version changed since the Models pane last showed it. The open pane's blue wins. */
