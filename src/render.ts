@@ -42,8 +42,31 @@ export function answerText(text: string): string {
 
 // The text a search goes through, shared by the sidebar, which lists the sessions holding it, and
 // the pane, which steps through it: a bar's prompt and this, everything a closed-tools box shows.
+// It is the box's text nodes, a newline between them, as textHits walks them: the markdown's own
+// marks and a link's hidden address are not in it, and an address in the text is a node of its own
+// (linkAddresses). A search is one line, so no hit runs from one node into the next.
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"' };
 export function shownText(turn: ClaudeTurn): string {
-  return answerText(turn.response || "") + "\n" + (turn.error || "");
+  const html = renderMarkdown(answerText(turn.response || "")) + "<div>" + escapeHtml(turn.error || "") + "</div>";
+  let inLink = false;
+  return html
+    .split(/(<[^>]*>)/)
+    .map((part, index) => {
+      if (index % 2) {
+        if (/^<\/?a\b/.test(part)) inLink = part[1] !== "/";
+        return "\n";
+      }
+      const text = part.replace(/&(amp|lt|gt|quot);/g, (_match, name: string) => ENTITIES[name]!);
+      if (inLink) return text;
+      let cut = "";
+      let at = 0;
+      for (const { start, end } of webAddresses(text)) {
+        cut += text.slice(at, start) + "\n" + text.slice(start, end) + "\n";
+        at = end;
+      }
+      return cut + text.slice(at);
+    })
+    .join("");
 }
 
 // needle is lower-case, here and below.
@@ -67,7 +90,7 @@ export function textHits(root: HTMLElement, needle: string): { node: Text; offse
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
-    if (node.parentElement?.closest(".tool-group, .run-arrow, .img-char, .bar-index, .bar-mode")) continue;
+    if (node.parentElement?.closest(".tool-group, .run-arrow, .img-char, .bar-index, .bar-mode, .plan-wait")) continue;
     const lower = node.data.toLowerCase();
     for (let at = lower.indexOf(needle); at !== -1; at = lower.indexOf(needle, at + needle.length)) spots.push({ node, offset: at });
   }

@@ -311,6 +311,9 @@ assert.equal(occurrences("abc", ""), 0);
 const searched = { prompt: `find it${notes}`, response: `it in the work\n${T}10:00:00 **Read** it\n${A}\nIt, the answer`, error: "it failed" };
 assert.equal(matchCount([searched], "it"), 3, "prompt, answer and error, but not the work above the answer or the tool line");
 assert.equal(matchCount([searched], "screenshot"), 0, "a picture's sentence isn't typed text");
+// Only what the box shows counts: not a link's address, the markdown's marks or a fence's language.
+const marked = { prompt: "", response: "**bold** [the issue](https://x.y/242) & `code`\n```bash\nls <dir>\n```\nsee https://a.b/c." };
+for (const [needle, count] of [["http", 1], ["x.y", 0], ["issue", 1], ["**", 0], ["bash", 0], ["`", 0], ["& ", 1], ["<dir>", 1], ["see http", 0], ["a.b/c", 1], ["c.", 0]]) assert.equal(matchCount([marked], needle), count, needle);
 
 const ids = ["a", "b", "c", "d"];
 const plain = { ctrlKey: false, shiftKey: false };
