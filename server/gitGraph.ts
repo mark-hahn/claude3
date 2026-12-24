@@ -4,8 +4,9 @@
 import { MAX_EDITABLE } from "./files.ts";
 
 // After the graph's own characters, which git puts first, the fields are split by NULs.
+// refs/agents holds VS Code's agent checkpoints, on no branch. The exclude only works ahead of --all.
 // ponytail: the newest 1000 commits; page it if older history is ever wanted.
-export const GRAPH_ARGS = ["log", "--graph", "--all", "--no-color", "--date=format:%y-%m-%d %H:%M", "--format=%x00%H%x00%ad%x00%d%x00%s", "-n", "1000"];
+export const GRAPH_ARGS = ["log", "--graph", "--exclude=refs/agents/*", "--all", "--no-color", "--date=format:%y-%m-%d %H:%M", "--format=%x00%H%x00%ad%x00%d%x00%s", "-n", "1000"];
 
 export function layoutGraph(out: string): { text: string; hash: string; message: string }[] {
   const rows = out.trimEnd().split("\n").flatMap((line) => {
