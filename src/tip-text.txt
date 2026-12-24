@@ -257,7 +257,7 @@ Alt-click: copy all this prompt's pictures and files. Ctrl-V in any session's pr
 @box
 Click: select text.
 Click on a web address or a link: open it in the Windows default browser (Firefox). In every view, tool lines and code included.
-Click on a file path: open the file in the Files pane, at the line a number after it names (name.ts:12), or go to the folder in its tree. In every view, tool lines and code included, and a markdown link to a file too. A path that isn't a full one is taken from the project's folder. It opens on the host that has it, which is the tab's, or for a full path the tab's host lacks, another one. A path found on no host gets a dialog.
+Click on a file path: open the file in the Files pane, at the line a number after it names (name.ts:12), or go to the folder in its tree. In every view, tool lines and code included, and a markdown link to a file too. A path that isn't a full one is taken from the project's folder. A full path under a host's apps folder (/root/apps on wsl, /root/dev/apps on srv, C:\Users\mark\apps on win) opens on that host. Any other opens on the tab's host, or for a full path the tab's host lacks, on another that has it. A path found on no host gets a dialog.
 Ctrl-click: switch between the answer and the tool steps.
 Ctrl-Shift-click: the same, but the text is shown raw, not rendered as markdown.
 Alt-click: copy the whole box as shown.

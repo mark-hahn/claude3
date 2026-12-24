@@ -473,12 +473,18 @@ async function openInFiles(path: string, line: number, host = props.tab.host, di
   void filesPane.value?.openPath(path, line, host, dir);
 }
 // A click on a file path in a box: the Files pane opens the file, or goes to the folder, on the host that has it.
-// The tab's host is asked first, a relative path being from the project's folder. A full path it lacks is looked for
-// on the other hosts (C:\... in a wsl session is on win). Found nowhere, a dialog says what each host answered.
+// A full path under a host's apps folder is that host's, whatever the tab's: /root/dev/apps is srv's, though wsl has
+// a folder of that name too. So that host is asked first, then the tab's, a relative path being from the project's
+// folder, then for a full path the others (C:\... in a wsl session is on win). Found nowhere, a dialog says what each
+// host answered.
+const comparable = (path: string): string => `${path.replaceAll("\\", "/")}/`.replace(/\/+/g, "/").toLowerCase();
 async function openWritten(written: string, line: number): Promise<void> {
   const full = /^(?:[a-z]:)?[\\/]|^~/i.test(written);
+  const hosts = Object.keys(HOSTS) as HostName[];
+  const spelled = comparable(written.replace(/^~(?=[\\/])/, HOSTS[props.tab.host].home));
+  const owner = hosts.filter((host) => spelled.startsWith(comparable(HOSTS[host].appsFolder)));
   const answers: string[] = [];
-  for (const host of [props.tab.host, ...(Object.keys(HOSTS) as HostName[]).filter((other) => full && other !== props.tab.host)]) {
+  for (const host of new Set([...owner, props.tab.host, ...(full ? hosts : [])])) {
     try {
       const base = host === props.tab.host ? props.tab.path : HOSTS[host].home;
       const { found } = await postHost<{ found: { path: string; dir: boolean } | null }>(host, "findPath", { path: written, base }, AbortSignal.timeout(5000));
