@@ -590,7 +590,7 @@ function buildWindowGraph(key: string, title: string, lengthMs: number, seriesDe
   function findPeriod(end: number): any {
     let existing = periods.find((period) => Math.abs(period.end - end) <= 600000);
     if (!existing) {
-      existing = { key, start: end - lengthMs, end, label: lengthMs < 24 * 60 * 60 * 1000 ? stamp(end) : dayStamp(end), series: seriesDefs.map((def) => ({ name: def.name, color: def.color, points: [] })) };
+      existing = { key, start: end - lengthMs, end, label: stamp(end, lengthMs < 24 * 60 * 60 * 1000 ? undefined : "short"), series: seriesDefs.map((def) => ({ name: def.name, color: def.color, points: [] })) };
       periods.push(existing);
     }
     return existing;
@@ -699,11 +699,9 @@ function timeLeft(ms: number): string {
   if (hours > 0) return hours + "h " + (minutes % 60) + "m left";
   return minutes + "m left";
 }
-function stamp(ms: number): string {
-  return new Date(ms).toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone });
-}
-function dayStamp(ms: number): string {
-  return new Date(ms).toLocaleString([], { weekday: "short", month: "numeric", day: "numeric", timeZone });
+function stamp(ms: number, weekday?: "short"): string {
+  const time = new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hourCycle: "h23", timeZone }).replace(/^0/, "");
+  return new Date(ms).toLocaleDateString([], { weekday, month: "numeric", day: "numeric", timeZone }) + " " + time;
 }
 function numeric(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
