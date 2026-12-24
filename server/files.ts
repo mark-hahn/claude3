@@ -67,8 +67,10 @@ async function listFolder(folder: string): Promise<FileEntry[] | null> {
 // Links to folders aren't followed, or a link cycle would never end. Text with a slash (either way,
 // trailing ones dropped) is looked for in the whole path, ending in the name, so the files below a
 // folder it names don't all match too. A walk from / can run for hours (a restic mount holds every
-// snapshot), so it quits when the page stops waiting (gone).
-async function findAll(root: string, text: string, nodeModules: boolean, gone?: AbortSignal): Promise<{ paths: string[] }> {
+// snapshot), so it quits when the page stops waiting (gone). id is the page's name for the search:
+// the folder the walk is in is kept under it for findProgress, which the page asks while it waits.
+const searching = new Map<string, string>();
+async function findAll(root: string, text: string, nodeModules: boolean, id: string, gone?: AbortSignal): Promise<{ paths: string[] }> {
   const wanted = text.toLowerCase().replaceAll("\\", "/").replace(/(.)\/+$/, "$1");
   const byPath = wanted.includes("/");
   const hits = (entry: FileEntry): boolean => {
@@ -83,6 +85,9 @@ async function findAll(root: string, text: string, nodeModules: boolean, gone?: 
   const paths: string[] = [];
   const walk = async (folder: string): Promise<void> => {
     gone?.throwIfAborted();
+    if (id) {
+      searching.set(id, folder);
+    }
     for (const entry of (await listFolder(folder)) ?? []) {
       if (entry.name === ".git" || entry.name === "dist" || (entry.name === "node_modules" && !nodeModules) || entry.name === "graft") {
         continue;
@@ -95,7 +100,11 @@ async function findAll(root: string, text: string, nodeModules: boolean, gone?: 
       }
     }
   };
-  await walk(root);
+  try {
+    await walk(root);
+  } finally {
+    searching.delete(id);
+  }
   return { paths };
 }
 
@@ -390,7 +399,8 @@ export const fileActions: Record<string, (body: Record<string, unknown>, gone?: 
     const paths = Array.isArray(body.paths) ? body.paths.map(absolute) : [];
     return { listings: Object.fromEntries(await Promise.all(paths.map(async (folder) => [folder, await listFolder(folder)]))) };
   },
-  findFile: (body, gone) => findAll(absolute(body.root), String(body.text ?? ""), body.nodeModules === true, gone),
+  findFile: (body, gone) => findAll(absolute(body.root), String(body.text ?? ""), body.nodeModules === true, String(body.id ?? ""), gone),
+  findProgress: async (body) => ({ folder: searching.get(String(body.id ?? "")) ?? "" }),
   readFile: (body) => readText(absolute(body.path), Number(body.known)),
   attachFile: (body) => attachFile(absolute(body.path)),
   waitFile: (body) => waitForChange(absolute(body.path), Number(body.known)),

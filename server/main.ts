@@ -5,7 +5,7 @@
 //        folders { path, files? } -> { path, file?, entries: [{ name, path, file? }] } (the folders in a folder, and with files its files; path is "" when it isn't one, or with files the file's own path)
 //        busy -> { projects: [{ label, path }] } (those with a session running, which a restart would cut: ./deploy asks before restarting this backend)
 //        attachFile { path } -> { name, path, size, mtime, kind, dataUri } (a file for a prompt: "image", "pdf" or "text"; anything else is refused)
-//        listFiles { paths } -> { listings: { [folder]: entries | null } } | findFile { root, text, nodeModules } -> { paths } | readFile { path, known? } -> { mtime, text? }
+//        listFiles { paths } -> { listings: { [folder]: entries | null } } | findFile { root, text, nodeModules, id } -> { paths } | findProgress { id } -> { folder } (the folder that search's walk is in, "" when it isn't running) | readFile { path, known? } -> { mtime, text? }
 //        saveFile { path, text, mtime } -> { mtime } | { conflict } | newFile { folder, dir? } | renamePath { path, name } -> { path } | deletePath { path }
 //        freePath { folder, name } -> { path } | clipCopy { host, path } | clipPaste { host, folder } | fileInfo { path } -> { kind, size, times, ... } (the Files pane, server/files.ts)
 //        findPath { path, base } -> { found: { path, dir } | null } (a file path clicked in a box: is it on this host)

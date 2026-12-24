@@ -305,17 +305,32 @@ async function goToTyped(): Promise<void> {
 const searchText = ref("");
 const searchNodeModules = ref(false);
 let searches: Promise<void> = Promise.resolve();
-// The search waiting on its backend, shown with a Stop.
-const finding = ref<{ text: string; stop: AbortController } | null>(null);
+// The search waiting on its backend, shown with a Stop and the folder its walk is in, as a path below the root.
+const finding = ref<{ id: string; text: string; stop: AbortController; folder: string } | null>(null);
+
+// Asks the backend where the search is, ten times a second until it is over. top is the search's root with its
+// separator. One refusal ends the asking (a backend from before findProgress), and the line stays empty.
+async function followSearch(host: HostName, id: string, top: string): Promise<void> {
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    if (finding.value?.id !== id) return;
+    const found = await postHost<{ folder: string }>(host, "findProgress", { id }).catch(() => null);
+    const now = finding.value;
+    if (!found || now?.id !== id) return;
+    now.folder = found.folder.slice(top.length);
+  }
+}
 
 // Text ending in :<line> looks for what is before it and opens the first one found centered on that line.
 async function findAll(text: string): Promise<void> {
   note.value = "";
   const [, name = text, line] = /^(.+):(\d+)$/.exec(text) ?? [];
   const stop = new AbortController();
-  finding.value = { text: name, stop };
+  const id = crypto.randomUUID();
+  finding.value = { id, text: name, stop, folder: "" };
+  void followSearch(treeHost.value, id, withSeparator(root.value));
   try {
-    const { paths } = await postHost<{ paths: string[] }>(treeHost.value, "findFile", { root: root.value, text: name, nodeModules: searchNodeModules.value }, stop.signal).finally(() => (finding.value = null));
+    const { paths } = await postHost<{ paths: string[] }>(treeHost.value, "findFile", { root: root.value, text: name, nodeModules: searchNodeModules.value, id }, stop.signal).finally(() => (finding.value = null));
     if (!paths.length) {
       note.value = /[\\/]/.test(name) ? `No path here ends in "${name}".` : `No name here contains "${name}".`;
       return;
@@ -729,6 +744,8 @@ onBeforeUnmount(() => {
       <div v-if="finding" class="files-bar files-busy">
         Searching for "{{ finding.text }}"…
         <button data-help="Files search Stop button" @click="finding.stop.abort(); focusTree()">Stop</button>
+        <!-- Always one line, cut at its end: the folder changes many times a second, and a line that came, went or wrapped would shake the tree. -->
+        <span class="files-searching">{{ finding.folder }}</span>
       </div>
       <div v-if="note || listProblem" class="files-note">{{ note || listProblem }}</div>
       <div ref="tree" class="files-tree" data-help="Files tree" @scroll="saveScroll">
@@ -796,6 +813,7 @@ onBeforeUnmount(() => {
 .files-relative { background: #fffbdf; }
 /* The orange of work under way, as on a row being copied. */
 .files-busy { background: #ffd9a8; border-radius: 8px; padding: 4px 8px; }
+.files-searching { flex: none; width: 100%; min-height: 1lh; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .files-note { flex: none; background: #fbd9d9; border: 1px solid #e4a7a7; border-radius: 8px; padding: 4px 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* A grid so every row is as wide as the widest, and a selection's colour reaches the far edge when scrolled. */
 .files-tree { font-size: var(--files-font-size, 14px); flex: 1; min-height: 0; overflow: auto; padding: 4px 0; display: grid; align-content: start; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); user-select: none; }
