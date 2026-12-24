@@ -60,7 +60,7 @@ export function shownText(turn: ClaudeTurn): string {
       if (inLink) return text;
       let cut = "";
       let at = 0;
-      for (const { start, end } of webAddresses(text)) {
+      for (const { start, end } of linkSpans(text)) {
         cut += text.slice(at, start) + "\n" + text.slice(start, end) + "\n";
         at = end;
       }
@@ -107,19 +107,52 @@ export function webAddresses(text: string): { start: number; end: number }[] {
   });
 }
 
-// Every web address in a filled box becomes a link, whatever it sits in: prose, code, a tool line, raw text. A markdown
-// link already is one. main.ts's openLink answers the click.
+// Where the file paths sit in a text, each as written, with the line a ":12" after it names (0 for none). By shape
+// alone, so only what is unlikely to be anything else: a drive's path, one under home (~/) or a usual top folder, one
+// opening with a dot (./run, ../x, .claude/x), and a relative one ending in a file extension or a slash. Only a drive's
+// path takes a backslash, which anywhere else is an escape (\n). Left out: what follows a $ (a shell variable's
+// value isn't known) and a relative path under a one-letter name (sed's s/a/b/, a diff's a/ and b/). The dots that
+// close a sentence stay out.
+// ponytail: shape only, so a relative path to a file with no extension (bin/tool) and a path holding a space are
+// missed, and a link can be to nothing. Ask the backends (findPath) at render if that gets in the way.
+const PATH = /(?<![\w.@~+\-\\/$])([A-Za-z]:[\\/]+[\w.@+-]+(?:[\\/]+[\w.@+-]+)*[\\/]*|(?:~\/+|\.{0,2}\/+)?[\w.@+-]+(?:\/+[\w.@+-]+)*\/*)(?::(\d+))?/g;
+const ROOTED = /^(?:[A-Za-z]:[\\/]|~\/|\.[\w.-]*\/|\/+(?:root|home|tmp|mnt|etc|usr|var|opt|srv|dev|proc|sys|run|bin|lib)\/)/;
+const RELATIVE = /^[\w@+-][^/]+\/(?:.*(?:\/|\.[A-Za-z]\w*))?$/;
+export function filePaths(text: string): { start: number; end: number; path: string; line: number }[] {
+  if (!/[\\/]/.test(text)) return [];
+  return [...text.matchAll(PATH)].flatMap((match) => {
+    const path = match[1]!.replace(/\.+$/, "");
+    if (!ROOTED.test(path) && !RELATIVE.test(path)) return [];
+    const whole = path === match[1];
+    return [{ start: match.index, end: match.index + (whole ? match[0].length : path.length), path, line: whole ? Number(match[2] ?? 0) : 0 }];
+  });
+}
+
+// What linkAddresses makes links of: the web addresses, and the file paths outside them.
+function linkSpans(text: string): { start: number; end: number; path?: string; line?: number }[] {
+  const web = webAddresses(text);
+  const files = filePaths(text).filter((file) => !web.some((address) => file.start < address.end && address.start < file.end));
+  return [...web, ...files].sort((a, b) => a.start - b.start);
+}
+
+// Every web address and file path in a filled box becomes a link, whatever it sits in: prose, code, a tool line, raw
+// text. A markdown link already is one. main.ts's openLink answers a web address's click; a file path's (.file-link,
+// its path and line in its dataset) is the pane's, which has the Files pane open it.
 export function linkAddresses(box: HTMLElement): void {
   const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   while (walker.nextNode()) if (!walker.currentNode.parentElement?.closest("a")) nodes.push(walker.currentNode as Text);
   for (const node of nodes) {
     // Last first, so a split leaves the offsets ahead of it good.
-    for (const { start, end } of webAddresses(node.data).reverse()) {
+    for (const { start, end, path, line } of linkSpans(node.data).reverse()) {
       const address = node.splitText(start);
       address.splitText(end - start);
       const link = document.createElement("a");
-      link.href = address.data;
+      if (path) {
+        link.className = "file-link";
+        link.dataset.path = path;
+        link.dataset.line = String(line);
+      } else link.href = address.data;
       address.replaceWith(link);
       link.appendChild(address);
     }
@@ -242,6 +275,9 @@ function inline(text: string): string {
   });
   out = out.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1");
   out = out.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
+  // A link to anything else is to a file, as [name](path), [name](path:12) or Gemini's [name](file:///path#L12): the
+  // link a path in the text becomes (linkAddresses). Not one holding a lifted code span, which would land in the tag.
+  out = out.replace(/\[([^\]]+)\]\((?:file:\/\/(?:\/(?=[A-Za-z]:))?)?(?!mailto:)([^)\s#\u0000]+?)(?::(\d+))?(?:#L(\d+)[^)\s]*)?\)/g, '<a class="file-link" data-path="$2" data-line="$3$4">$1</a>');
   out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
   out = out.replace(/~~([^~]+)~~/g, "<del>$1</del>");

@@ -369,8 +369,17 @@ async function fileInfo(item: string): Promise<object> {
   };
 }
 
+// A path as a session's text wrote it (a click on it in a box): ~ is this host's home, and a relative one is
+// under base, the project's folder. Null when this host has no such thing, as with another OS's path.
+async function findPath(written: string, base: string): Promise<{ found: { path: string; dir: boolean } | null }> {
+  const full = path.resolve(base, written.replace(/^~(?=[\\/]|$)/, os.homedir()));
+  const found = await fs.promises.stat(full).catch(() => null);
+  return { found: found && { path: full, dir: found.isDirectory() } };
+}
+
 export const fileActions: Record<string, (body: Record<string, unknown>, gone?: AbortSignal) => Promise<unknown>> = {
   fileInfo: (body) => fileInfo(absolute(body.path)),
+  findPath: (body) => findPath(String(body.path ?? ""), absolute(body.base)),
   listFiles: async (body) => {
     const paths = Array.isArray(body.paths) ? body.paths.map(absolute) : [];
     return { listings: Object.fromEntries(await Promise.all(paths.map(async (folder) => [folder, await listFolder(folder)]))) };

@@ -21,7 +21,8 @@ import { wheelZoom } from "../wheelZoom.ts";
 // active: this pane's tab is the one on show, so the page-wide keys are its. search: the sidebar's
 // search text; while non-empty, every bar holding it gets a light-blue wash.
 const props = defineProps<{ tab: Tab; session: ClaudeSession | null; status: RunningStatus | null; version: number; active: boolean; ceilings: number; search: string }>();
-const emit = defineEmits<{ started: [sessionId: string]; deployDue: [due: boolean] }>();
+// openPath: a click on a file path in a box, as written, for Project to find its host and have the Files pane open it.
+const emit = defineEmits<{ started: [sessionId: string]; deployDue: [due: boolean]; openPath: [path: string, line: number] }>();
 
 const historyEl = ref<HTMLElement>();
 // Ctrl-wheel on the bars and boxes sizes their text alone, the same in every tab. Every tab's open
@@ -267,6 +268,13 @@ function render(): void {
           // The whole box, as shown: a failed turn keeps its partial text and gains the reason.
           const body = turn.error ? (turn.response ? turn.response + "\n\n" : "") + turn.error : turn.response;
           return copy(tools ? withoutDetails(body) : answerText(body), response);
+        }
+        // A plain click on a file path opens it in the Files pane, in a tool line too, unless it ended a
+        // drag that selected text.
+        const fileLink = target.closest<HTMLElement>(".file-link");
+        if (fileLink && !event.ctrlKey) {
+          if (window.getSelection()?.isCollapsed) emit("openPath", fileLink.dataset.path!, Number(fileLink.dataset.line));
+          return;
         }
         // A plain click on a tool line with a detail swaps the two, unless it ended a drag that
         // selected text. The set keeps the choice through rebuilds.
@@ -1801,6 +1809,8 @@ onBeforeUnmount(() => {
 .pane .response.markdown hr.answer-rule { border-top: 2px solid #000; }
 /* Not draggable, so a drag that starts on a link selects its text like any other. */
 .pane .response a { color: var(--ink); -webkit-user-drag: none; }
+/* A file path: no href, so the link look is given here. */
+.pane .response a.file-link { text-decoration: underline; cursor: pointer; }
 .pane .response.markdown code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1em; background: rgba(0,0,0,0.05); border-radius: 4px; padding: 1px 4px; }
 .pane .response.markdown pre { background: #f2f1ec; border: 1px solid var(--border); border-radius: 8px; margin: 0 0 10px; padding: 8px 10px; overflow: auto; }
 .pane .response.markdown pre code { background: none; padding: 0; white-space: pre; }

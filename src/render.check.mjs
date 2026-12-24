@@ -11,7 +11,7 @@ import { keepOpen } from "./keepOpen.ts";
 import { MessageHistory } from "./messageHistory.ts";
 import { pick } from "./pick.ts";
 import { ruleSources, ruleSpan } from "./ruleSource.ts";
-import { answerText, matchCount, occurrences, renderMarkdown, webAddresses } from "./render.ts";
+import { answerText, filePaths, matchCount, occurrences, renderMarkdown, webAddresses } from "./render.ts";
 import { byName, folderName, foldersBetween, inOrder, nextTab, parentFolder, sameName } from "./tabList.ts";
 import { findBack, lineDots, STAMP } from "./termFind.ts";
 import { wheelZoom } from "./wheelZoom.ts";
@@ -298,6 +298,18 @@ const addresses = (text) => webAddresses(text).map(({ start, end }) => text.slic
 assert.deepEqual(addresses("see https://x.y/a?b=1&c=2#d, then (http://z.w/p). **https://q.r** [t](https://m.n/o)"), ["https://x.y/a?b=1&c=2#d", "http://z.w/p", "https://q.r", "https://m.n/o"]);
 assert.deepEqual(addresses("https://en.wikipedia.org/wiki/Foo_(bar) and <https://a.b> and https:// alone"), ["https://en.wikipedia.org/wiki/Foo_(bar)", "https://a.b"]);
 
+// File paths in text, as written with their line: only shapes that can hardly be anything else.
+const paths = (text) => filePaths(text).map(({ start, end, path, line }) => [text.slice(start, end), path, line]);
+assert.deepEqual(paths("see src/render.ts:112, `./run`, ~/.claude3/x.json and /root/apps/tv."), [["src/render.ts:112", "src/render.ts", 112], ["./run", "./run", 0], ["~/.claude3/x.json", "~/.claude3/x.json", 0], ["/root/apps/tv", "/root/apps/tv", 0]]);
+assert.deepEqual(paths("C:\\Users\\mark\\.wslconfig, wsl:/mnt/c/x, .claude/rules, src/ and ab/c.ts.").map(([shown]) => shown), ["C:\\Users\\mark\\.wslconfig", "/mnt/c/x", ".claude/rules", "src/", "ab/c.ts"]);
+assert.deepEqual(paths("and/or S/O/F/N POST /api/prompt /clear 12/23/2026 text/html @types/node e.g. 10:00:05 // note https://x.y/a/b.html localhost:7310/a/b.js sed 's/aa/bb/' $D/tcmp.png a/src/x.ts \"name\": \"x\"\n"), []);
+// A markdown link to a file is the same link, Gemini's file:// one included.
+assert.equal(renderMarkdown("[a.ts](file:///root/a.ts#L5-L9) [b](CLAUDE.md) [c](src/c.ts:7) [d](#top)"), '<p><a class="file-link" data-path="/root/a.ts" data-line="5">a.ts</a> <a class="file-link" data-path="CLAUDE.md" data-line="">b</a> <a class="file-link" data-path="src/c.ts" data-line="7">c</a> [d](#top)</p>');
+// Found on this host or not: a relative one from the base, ~ from home.
+assert.deepEqual((await fileActions.findPath({ path: "src/../src/render.ts", base: process.cwd() })).found, { path: path.resolve("src/render.ts"), dir: false });
+assert.deepEqual((await fileActions.findPath({ path: "~/", base: process.cwd() })).found, { path: os.homedir(), dir: true });
+assert.equal((await fileActions.findPath({ path: "C:\\Users\\nobody", base: process.cwd() })).found, null);
+
 // Tools hidden: the work above the answer mark goes, and so do tool lines and graft tallies.
 const response = `${T}10:00:00 **Started:** Sat\nworking prose\n\n${A}\n\nThe answer.\n\n🌱 graft saved 1k\n${T}10:00:05 **Finished:** =======\n`;
 assert.equal(answerText(response), "The answer.");
@@ -314,6 +326,9 @@ assert.equal(matchCount([searched], "screenshot"), 0, "a picture's sentence isn'
 // Only what the box shows counts: not a link's address, the markdown's marks or a fence's language.
 const marked = { prompt: "", response: "**bold** [the issue](https://x.y/242) & `code`\n```bash\nls <dir>\n```\nsee https://a.b/c." };
 for (const [needle, count] of [["http", 1], ["x.y", 0], ["issue", 1], ["**", 0], ["bash", 0], ["`", 0], ["& ", 1], ["<dir>", 1], ["see http", 0], ["a.b/c", 1], ["c.", 0]]) assert.equal(matchCount([marked], needle), count, needle);
+// A file path is a link too, so a node of its own.
+assert.equal(matchCount([{ prompt: "", response: "in src/render.ts now" }], "src/render"), 1);
+assert.equal(matchCount([{ prompt: "", response: "in src/render.ts now" }], "in src"), 0);
 
 const ids = ["a", "b", "c", "d"];
 const plain = { ctrlKey: false, shiftKey: false };

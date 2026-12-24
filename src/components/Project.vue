@@ -467,10 +467,28 @@ watch(() => gitDirty.value || deployDue.value, (on) => emit("highlighted", on));
 const filesPane = ref<InstanceType<typeof Files>>();
 // A click on a Log pane line opens it on a commit.
 const gitPopup = ref<InstanceType<typeof Git>>();
-async function openInFiles(path: string, line: number): Promise<void> {
+async function openInFiles(path: string, line: number, host = props.tab.host, dir = false): Promise<void> {
   emit("showFiles");
   await nextTick();
-  void filesPane.value?.openPath(path, line);
+  void filesPane.value?.openPath(path, line, host, dir);
+}
+// A click on a file path in a box: the Files pane opens the file, or goes to the folder, on the host that has it.
+// The tab's host is asked first, a relative path being from the project's folder. A full path it lacks is looked for
+// on the other hosts (C:\... in a wsl session is on win). Found nowhere, a dialog says what each host answered.
+async function openWritten(written: string, line: number): Promise<void> {
+  const full = /^(?:[a-z]:)?[\\/]|^~/i.test(written);
+  const answers: string[] = [];
+  for (const host of [props.tab.host, ...(Object.keys(HOSTS) as HostName[]).filter((other) => full && other !== props.tab.host)]) {
+    try {
+      const base = host === props.tab.host ? props.tab.path : HOSTS[host].home;
+      const { found } = await postHost<{ found: { path: string; dir: boolean } | null }>(host, "findPath", { path: written, base }, AbortSignal.timeout(5000));
+      if (found) return await openInFiles(found.path, line, host, found.dir);
+      answers.push(`${host} has no such file or folder.`);
+    } catch (problem) {
+      answers.push(`${host} didn't say (${problem instanceof Error ? problem.message : String(problem)}).`);
+    }
+  }
+  void say(`${written} can't be opened.\n\n${answers.join("\n")}`);
 }
 // The selected session's name, as its card shows it, for App's tab strip.
 watch(() => (selected.value ? selected.value.name || "New session" : ""), (name) => emit("sessionName", name));
@@ -591,7 +609,7 @@ onBeforeUnmount(() => {
       </div>
     </aside>
     <div class="divider" data-help="sidebar divider" @pointerdown="dragDivider"></div>
-    <Pane ref="pane" :tab="tab" :active="active" :session="selected" :status="selected ? statuses[selected.id] ?? null : null" :version="version" :ceilings="ceilings" :search="searchText" @started="select" @deploy-due="(due) => (deployDue = due)" />
+    <Pane ref="pane" :tab="tab" :active="active" :session="selected" :status="selected ? statuses[selected.id] ?? null : null" :version="version" :ceilings="ceilings" :search="searchText" @started="select" @deploy-due="(due) => (deployDue = due)" @open-path="openWritten" />
     <div v-if="side" class="divider side-divider" data-help="side divider" @pointerdown="dragSideDivider"></div>
     <Snips v-if="snipsOpened" own :shown="snipsShown" :tab="tab" :add-to-prompt="(text) => pane?.appendPrompt(text) ?? false" @close="emit('closeSide')" />
     <Snips v-if="globalSnipsOpened" :shown="globalSnipsShown" :tab="tab" :add-to-prompt="(text) => pane?.appendPrompt(text) ?? false" @close="emit('closeSide')" />

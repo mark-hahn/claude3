@@ -553,12 +553,13 @@ async function openRow(path: string, rendered: boolean, line = 0, host = treeHos
   }
 }
 
-// A file asked for from outside the pane (a click on a line number in the Git popup's diff), with
-// the tree on show: selected and scrolled to when it is under the root (on the tab's host, as the repo is), then in the editor at that
-// line. One that can't be opened leaves the tree up, with the reason.
-async function openPath(path: string, line: number): Promise<void> {
-  if (treeHost.value === props.tab.host && foldersBetween(root.value, path)) await selectAndReveal(path);
-  await openRow(path, false, line, props.tab.host);
+// A file asked for from outside the pane (a click on a line number in the Git popup's diff, or on a file path in a
+// box), with the tree on show: selected and scrolled to when it is under the root on its host, then in the editor at
+// that line. One that can't be opened leaves the tree up, with the reason. A folder is gone to as Path's picker does.
+async function openPath(path: string, line: number, host = props.tab.host, dir = false): Promise<void> {
+  if (dir) return goTo(path, host);
+  if (treeHost.value === host && foldersBetween(root.value, path)) await selectAndReveal(path);
+  await openRow(path, false, line, host);
 }
 defineExpose({ openPath });
 
