@@ -233,8 +233,9 @@ Drop files from Explorer: they join the prompt.
 Click: select this block and open its box; on the selected bar, open or close the box.
 Ctrl-click: show the whole prompt, or one line again.
 Alt-click: copy the prompt (on a picture or file icon: its pictures and files instead).
-Hover: model and time it ran with, PLAN or QUESTION first when it was a plan or question turn, and the prompt.
+Hover: model and time it ran with, and the prompt.
 The number at its far left counts the session's blocks from 1.
+P: or Q: before the prompt marks a plan or question turn.
 Enter (outside a text box): open or close the last block's box; with another block selected, select the last one first.
 
 @fork mark

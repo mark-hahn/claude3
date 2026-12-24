@@ -172,7 +172,7 @@ function render(): void {
     // is set to now, and when it was sent.
     const ranAs = [shortModel(turn.model), turn.effort, turn.advisor && `advisor ${shortModel(turn.advisor)}`, shortModel(turn.modelId)].filter(Boolean).join(" / ");
     const sent = new Date(turn.createdAt).toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-    bar.title = `${turn.plan ? "PLAN   " : turn.question ? "QUESTION   " : ""}${ranAs}   ${sent}\n${typed}`;
+    bar.title = `${ranAs}   ${sent}\n${typed}`;
     bar.dataset.help = "bar";
     const boxShown = index === anchorIndex && boxOpen;
     // The block's number in its session, from 1, at the bar's far left.
@@ -195,6 +195,13 @@ function render(): void {
     forkIcon.dataset.help = "fork mark";
     forkIcon.innerHTML = '<svg viewBox="0 0 16 16"><path d="M8 1v5l-4 4v5M8 6l4 4v5M2 12.5 4 15l2-2.5M10 12.5 12 15l2-2.5"/></svg>';
     bar.appendChild(forkIcon);
+    // A plan or question turn's code leads its prompt. In a span so textHits skips it.
+    if (turn.plan || turn.question) {
+      const mode = document.createElement("span");
+      mode.className = "bar-mode";
+      mode.textContent = turn.plan ? "P: " : "Q: ";
+      bar.appendChild(mode);
+    }
     // One icon per picture sent with this prompt, as in the prompt box.
     (turn.images ?? []).forEach((_, at) => {
       const icon = document.createElement("span");

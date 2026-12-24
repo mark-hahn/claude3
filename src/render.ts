@@ -67,7 +67,7 @@ export function textHits(root: HTMLElement, needle: string): { node: Text; offse
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
-    if (node.parentElement?.closest(".tool-group, .run-arrow, .img-char")) continue;
+    if (node.parentElement?.closest(".tool-group, .run-arrow, .img-char, .bar-index, .bar-mode")) continue;
     const lower = node.data.toLowerCase();
     for (let at = lower.indexOf(needle); at !== -1; at = lower.indexOf(needle, at + needle.length)) spots.push({ node, offset: at });
   }
