@@ -21,7 +21,7 @@
 - when i say to save a rule, add it to CLAUDE.md
 - Architecture note: `.claude/architecture.md` (read for orientation; keep it current).
 - alt-click in a fenced code block copies that block's text to the clipboard; this overrides any other alt-click rule
-- the middle-click and ? popup text lives in `src/tip-text.txt`; keep it current in the same change:
+- the middle-click popup and ? column text lives in `src/tip-text.txt`; keep it current in the same change:
   a new clickable or focusable item gets a `data-help` name (and a `data-mode` if it has keys of its
   own) with a block there; a change to what an item's click, middle-click or keys do updates its
   block; an item removed or renamed has its block deleted or renamed with it. Write each name

@@ -1,4 +1,4 @@
-The text of the middle-click and ? popups (src/keyHelp.ts). A line starting with @ names an item;
+The text of the middle-click popups and the ? column (src/keyHelp.ts). A line starting with @ names an item;
 the lines after it, up to the next @ line, are its popup text, blank lines included. The name is the
 element's data-help (middle-click) or data-mode (the ? button's focused part) in the source.
 "global keys" is the ? button's own. npm test fails when a name here is in no source file, or a name
@@ -20,7 +20,7 @@ In a dialog: Enter presses its default button, Esc or a click on the gray outsid
 Ctrl-R: reload the page (also in the terminal).
 
 @keys button
-Click: this list: the global keys, and the keys of the part that has the focus (named on its first line).
+Click: open or close the list of keys in the column right of the conversation: the global keys, and the keys of the part that has the focus (named on its first line). It follows the focus while it is open.
 
 @sidebar button
 Click: hide or show this tab's sidebar (the session list). Same as Ctrl-B. Not on the trash list.
@@ -66,6 +66,13 @@ Click: open or close the Term pane: up to three bash shells (Git Bash on win), t
 @Snips button
 Click: open or close this project's own Snips, snippets of prompt text kept for this project alone. Opens them in place of the global ones if those were showing.
 Ctrl-click: the same for the global Snips, shared by every project.
+
+@column button
+Click: takes the column right of the conversation to the next of its three settings: 0, +, -, and back to 0. The label is the one it has now.
+0: closed.
++: open, as wide as dragging its divider can make it. It opens on what it last showed in this tab, or Files.
+-: open at half the width of +.
+As with the divider, the width is the same for every tab.
 
 @Settings button
 Click: open or close the Settings pane (quotas, TokenEconomizer, models).

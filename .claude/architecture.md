@@ -32,7 +32,7 @@ What each control does is in `src/tip-text.txt`, not here.
   summary), `stamp.ts` (deploy stamps), `contextStats.ts` (`ctx`, unused by page), `rules.ts` (the
   rules catalogue, and the generator of the `.claude/rules/generated.md` files).
 - `src/App.vue`: the tab strip, the list of every project, and the right column's toggles (Files,
-  Log, Tail, Term, Snips, Rules, Settings: one column, its state per tab in `sides[id]`).
+  Log, Tail, Term, Snips, Rules, Keys, Settings: one column, its state per tab in `sides[id]`).
 - `src/components/Project.vue`: one tab: its events, session list, sidebar, dividers, and the
   row's + / G / R buttons.
 - `src/components/Pane.vue`: the conversation pane. History (bars and boxes) is built by script;
@@ -40,7 +40,7 @@ What each control does is in `src/tip-text.txt`, not here.
   and files.
 - Other components: `Tabs.vue`, `FolderPicker.vue`, `Files.vue` + `FileEditor.vue`, `Git.vue`
   (Git popup, commit review), `GitGraph.vue` (Log pane), `Tail.vue`, `Term.vue`, `Snips.vue`,
-  `Rules.vue`, `Settings.vue`, `ReAuth.vue`, `MdView.vue` (markdown laid over an editor).
+  `Rules.vue`, `Keys.vue`, `Settings.vue`, `ReAuth.vue`, `MdView.vue` (markdown laid over an editor).
 - `src/api.ts`: `post` (a project's backend), `postHost` (a backend, no project needed), and the
   one event stream per backend (`connect`, `listen`).
 - Other page files: `render.ts` (response text to box, markdown), `monaco.ts` (shared Monaco

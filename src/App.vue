@@ -6,12 +6,12 @@ import { FIRST_TABS, type HostName, type Tab } from "../shared/config.ts";
 import { connect, post, quotaUse } from "./api.ts";
 import { overPace } from "./overPace.ts";
 import { say } from "./say.ts";
+import Keys from "./components/Keys.vue";
 import Project from "./components/Project.vue";
 import Rules from "./components/Rules.vue";
 import Settings from "./components/Settings.vue";
 import Snips from "./components/Snips.vue";
 import Tabs from "./components/Tabs.vue";
-import { showKeys } from "./keyHelp.ts";
 import { modelsChanged, watchModels } from "./modelsWatch.ts";
 import { byName, inOrder, nextTab } from "./tabList.ts";
 
@@ -85,7 +85,7 @@ const noRepo = reactive<Record<string, boolean>>({});
 // Per tab: the name of its selected session, on show in the strip for the tab on show.
 const sessionNames = reactive<Record<string, string>>({});
 // The Files, Git graph, Snips and Settings share the column right of the pane, one at a time: "" (closed),
-// "files" (the tree), "file" (its editor), "git", "tail", "term", "snips" (the project's own), "snips-global" (Ctrl-click on the button), "rules" or "settings". Each tab has its own, and one
+// "files" (the tree), "file" (its editor), "git", "tail", "term", "snips" (the project's own), "snips-global" (Ctrl-click on the button), "rules", "keys" (the ? button) or "settings". Each tab has its own, and one
 // toggle each here acts on the tab on show. The toggle's name being "files", the Files button takes
 // the editor back to the tree.
 const sides = reactive<Record<string, string>>({});
@@ -94,8 +94,34 @@ function toggle(name: string): void {
   if (name !== "git") logViewEnd.value++;
   sides[current.value] = side.value === name ? "" : name;
 }
-// With no project open, the Snips, Rules and Settings have the page to themselves (the global Snips, a
-// project having none of its own). Both are the host's actions, not a project's, so this stand-in
+// The button between ? and the gear: its label is how the column of the tab on show is now, and a click
+// takes it to the next of "0" closed, "+" as wide as its divider can drag it (a share of 1: the grid stops
+// it where the pane's dock would no longer fit) and "-" half that wide. Like a drag, the width is every tab's.
+// It opens on what the column last showed, the tree for the editor, whose file goes when the column closes.
+const wide = ref(localStorage.getItem("claude3.sideShare") === "1");
+const lastSides: Record<string, string> = {};
+watch(sides, () => {
+  for (const [id, name] of Object.entries(sides)) if (name) lastSides[id] = name.startsWith("file") ? "files" : name;
+});
+const columnNow = computed(() => (!side.value ? "0" : wide.value ? "+" : "-"));
+function stepColumn(): void {
+  if (columnNow.value === "-") return toggle(side.value);
+  wide.value = columnNow.value === "0";
+  const setShare = (share: number): void => {
+    document.documentElement.style.setProperty("--side-share", String(share));
+    localStorage.setItem("claude3.sideShare", String(share));
+  };
+  setShare(1);
+  if (!wide.value) {
+    // How wide "+" gets is up to the grid, so it is measured, before anything is painted. A hidden sidebar measures 0.
+    const project = document.querySelector(".project:not(.offstage)")!;
+    const widest = window.innerWidth - project.querySelector(":scope > .side-divider")!.getBoundingClientRect().right;
+    setShare(widest / 2 / (window.innerWidth - project.querySelector<HTMLElement>(":scope > .sidebar")!.offsetWidth));
+  }
+  if (!side.value) toggle(lastSides[current.value] ?? "files");
+}
+// With no project open, the Snips, Rules, Keys and Settings have the page to themselves (the global Snips, a
+// project having none of its own). None needs a project, so this stand-in
 // only names the WSL backend to ask.
 const NO_TAB: Tab = { id: "", label: "", host: "wsl", path: "", open: false };
 // The sidebar width every tab shares; Project's divider drag sets it.
@@ -150,13 +176,15 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
       <button class="tab term-toggle" :class="{ active: side === 'term' }" :aria-pressed="side === 'term'" :disabled="!currentTab" data-help="Term button" @click="toggle('term')">Term</button>
       <button class="tab rules-toggle" :class="{ active: side === 'rules' }" :aria-pressed="side === 'rules'" data-help="Rules button" @click="toggle('rules')">Rules</button>
       <button class="tab snips-toggle" :class="{ active: side.startsWith('snips') }" :aria-pressed="side.startsWith('snips')" data-help="Snips button" @click="toggle($event.ctrlKey ? 'snips-global' : 'snips')">Snips</button>
-      <button class="tab" aria-label="Keys" data-help="keys button" @mousedown.prevent @click="showKeys">?</button>
+      <button class="tab keys-toggle" :class="{ active: side === 'keys' }" :aria-pressed="side === 'keys'" aria-label="Keys" data-help="keys button" @mousedown.prevent @click="toggle('keys')">?</button>
+      <button class="tab column-step" aria-label="Column width" :disabled="!currentTab" data-help="column button" @click="stepColumn">{{ columnNow }}</button>
       <button class="tab settings-toggle" :class="{ active: side === 'settings', due: modelsChanged }" :aria-pressed="side === 'settings'" aria-label="Settings" data-help="Settings button" @click="toggle('settings')">&#x2699;&#xFE0E;</button>
     </nav>
     <Project v-for="tab in sorted" :key="tab.id" :class="{ offstage: tab.id !== current }" :tab="tab" :active="tab.id === current" @busy="(count) => (busy[tab.id] = count)" @highlighted="(on) => (highlighted[tab.id] = on)" @no-repo="(none) => (noRepo[tab.id] = none)" @session-name="(name) => (sessionNames[tab.id] = name)" :side="sides[tab.id] ?? ''" :focus-asked="focusAsked" :sidebar-asked="sidebarAsked" :log-view-end="logViewEnd" @log-view="(on) => (logView[tab.id] = on)" @close-side="sides[tab.id] = ''" @open-file="sides[tab.id] = 'file'" @show-files="sides[tab.id] = 'files'" />
     <Snips v-if="!currentTab && side.startsWith('snips')" class="alone" :tab="NO_TAB" shown :add-to-prompt="() => false" @close="sides[current] = ''" />
     <Settings v-if="!currentTab && side === 'settings'" class="alone" :tab="NO_TAB" active @close="sides[current] = ''" />
     <Rules v-if="!currentTab && side === 'rules'" class="alone" :tab="NO_TAB" />
+    <Keys v-if="!currentTab && side === 'keys'" class="alone" />
   </div>
 </template>
 
@@ -180,8 +208,10 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
 /* Takes the row's free space, so it is centered between the last tab and Files. A basis of 0 so it never wraps the row. */
 .tabs .session-name { flex: 1 1 0; min-width: 0; align-self: center; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tabs .files-toggle { margin-left: auto; }
+/* One width for its three labels, so the buttons beside it stay put. */
+.tabs .column-step { width: 34px; padding: 3px 0; }
 .tabs .pace-over { align-self: center; color: #c62828; font-size: 18px; font-weight: bold; }
-.tabs .files-toggle.active, .tabs .git-toggle.active, .tabs .tail-toggle.active, .tabs .term-toggle.active, .tabs .snips-toggle.active, .tabs .rules-toggle.active, .tabs .settings-toggle.active { background: #cfe8ff; border-color: #8fb8e0; }
+.tabs .files-toggle.active, .tabs .git-toggle.active, .tabs .tail-toggle.active, .tabs .term-toggle.active, .tabs .snips-toggle.active, .tabs .rules-toggle.active, .tabs .keys-toggle.active, .tabs .settings-toggle.active { background: #cfe8ff; border-color: #8fb8e0; }
 /* Light red (the Tabs button's): the Models list or a CLI version changed since the Models pane last showed it. The open pane's blue wins. */
 .tabs .settings-toggle.due:not(.active) { background: #fbd9d9; border-color: #e4a7a7; }
 .tabs .settings-toggle.due:not(.active):hover:not(:disabled) { background: linear-gradient(var(--wash), var(--wash)), #fbd9d9; }

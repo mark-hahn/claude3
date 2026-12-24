@@ -1,8 +1,9 @@
 // Middle-click on an item shows how it is used, from src/tip-text.txt: each "@name" line starts the
-// block of the element whose data-help is that name. The ? button in the tab strip shows the "global keys"
+// block of the element whose data-help is that name. The tab strip's ? column shows the "global keys"
 // block and the block of the focused element's data-mode. An element with no data-help is display only:
 // the middle-click does nothing there. Names are literal in the source so tipText.check.mjs can match
 // them to the blocks.
+import { ref, shallowRef } from "vue";
 import raw from "./tip-text.txt?raw";
 import { hide as hideTip } from "./tooltip.ts";
 
@@ -16,10 +17,10 @@ function parse(text: string): Map<string, string> {
   }
   return tips;
 }
-let tips = parse(raw);
+const tips = shallowRef(parse(raw));
 // Saving the file swaps the text in without reloading the page.
 import.meta.hot?.accept("./tip-text.txt?raw", (mod) => {
-  if (mod) tips = parse(mod.default as string);
+  if (mod) tips.value = parse(mod.default as string);
 });
 
 const dialog = document.createElement("dialog");
@@ -64,19 +65,25 @@ function show(heading: string, parts: (string | Node)[]): void {
   // A modal open on top of another (the Git popup) stacks above it.
   if (!dialog.open) dialog.showModal();
 }
-const blockOf = (name: string): string => tips.get(name) ?? `No text in src/tip-text.txt for @${name}`;
+const blockOf = (name: string): string => tips.value.get(name) ?? `No text in src/tip-text.txt for @${name}`;
 
 export function showItem(name: string): void {
   show(name, actions(blockOf(name)));
 }
 
-// The ? button: global keys, then the keys of what has focus (the button keeps focus where it was).
+// The ? column (Keys.vue): global keys, then the keys of the part that took the focus last. Kept as the
+// focus moves, not read when the column opens: opening it can unmount the part (the Files tree).
 // The focused part's name is in light red, at the top and over its keys.
-export function showKeys(): void {
-  const mode = document.activeElement?.closest<HTMLElement>("[data-mode]")?.dataset.mode;
-  const parts = [...actions("Focused: "), mode ? span("help-mode", mode) : "none", "\n\n", ...actions(tips.get(GLOBAL) ?? "")];
+const focused = ref<string>();
+function noteFocus(event: FocusEvent): void {
+  focused.value = (event.target as Element).closest?.<HTMLElement>("[data-mode]")?.dataset.mode;
+}
+window.addEventListener("focusin", noteFocus);
+export function keysHelp(): (string | Node)[] {
+  const mode = focused.value;
+  const parts = [...actions("Focused: "), mode ? span("help-mode", mode) : "none", "\n\n", ...actions(tips.value.get(GLOBAL) ?? "")];
   if (mode) parts.push("\n\n", span("help-mode", mode), ":\n", ...actions(blockOf(mode)));
-  show("Keys", parts);
+  return parts;
 }
 
 // Window capture, ahead of every other listener: Monaco's middle-drag column select, xterm's mouse
@@ -97,5 +104,6 @@ for (const type of TYPES) window.addEventListener(type, middle as EventListener,
 // A hot update runs this module again: the old listeners and dialog go first.
 import.meta.hot?.dispose(() => {
   for (const type of TYPES) window.removeEventListener(type, middle as EventListener, true);
+  window.removeEventListener("focusin", noteFocus);
   dialog.remove();
 });
