@@ -698,21 +698,25 @@ let runLive = false;
 function showRunLive(output: string): void {
   if (runLive) putRun(`./run in ${props.tab.label} running...\n\n${output}`);
 }
-// A ./run that worked closes its dialog by itself. A failed one keeps its output up, under the
-// error dialog, and in sessionStorage, so a reload shows both again until they are closed.
+// A ./run that worked shows its whole output for 3 seconds, unless Close had hidden it, and then
+// closes its dialog by itself. A failed one keeps its output up, under the error dialog, and in
+// sessionStorage, so a reload shows both again until they are closed.
+const RUN_HOLD_MS = 3000;
+let runHold = 0;
 function showRun(text: string, failure = ""): void {
-  runLive = false;
+  const hidden = !runLive;
+  runClosed();
   runState = "";
   checkDeploySoon();
-  if (!failure) {
-    runPopEl.value!.close();
-    return runClosed();
-  }
-  sessionStorage.setItem(runKey(), text);
-  sessionStorage.setItem(runFailKey(), failure);
+  if (failure) {
+    sessionStorage.setItem(runKey(), text);
+    sessionStorage.setItem(runFailKey(), failure);
+  } else if (hidden) return;
   putRun(text);
+  if (!failure) runHold = window.setTimeout(() => runPopEl.value?.close(), RUN_HOLD_MS);
 }
 function runClosed(): void {
+  window.clearTimeout(runHold);
   runLive = false;
   sessionStorage.removeItem(runKey());
 }
