@@ -206,6 +206,11 @@ Enter (outside a text box): open or close the last block's box; with another blo
 @fork mark
 Click: fork here, after asking: copy the session, then drop every block below this one.
 
+@commit mark
+The up arrow right of the fork mark: the Git popup's Commit took this block's work. It lands on the last bar of every session that ran a prompt since the commit before.
+Click: that commit's files and their diffs, in the Git popup.
+Hover: the commit's short hash and message.
+
 @bar picture
 Click: show the picture sent with this prompt.
 Alt-click: copy all this prompt's pictures and files. Ctrl-V in any session's prompt box, in any tab, adds them there.

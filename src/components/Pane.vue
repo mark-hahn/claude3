@@ -22,7 +22,7 @@ import { wheelZoom } from "../wheelZoom.ts";
 // search text; while non-empty, every bar holding it gets a light-blue wash.
 const props = defineProps<{ tab: Tab; session: ClaudeSession | null; status: RunningStatus | null; version: number; active: boolean; ceilings: number; search: string }>();
 // openPath: a click on a file path in a box, as written, for Project to find its host and have the Files pane open it.
-const emit = defineEmits<{ started: [sessionId: string]; deployDue: [due: boolean]; openPath: [path: string, line: number] }>();
+const emit = defineEmits<{ started: [sessionId: string]; deployDue: [due: boolean]; openPath: [path: string, line: number]; review: [hash: string, subject: string] }>();
 
 const historyEl = ref<HTMLElement>();
 // Ctrl-wheel on the bars and boxes sizes their text alone, the same in every tab. Every tab's open
@@ -196,6 +196,15 @@ function render(): void {
     forkIcon.dataset.help = "fork mark";
     forkIcon.innerHTML = '<svg viewBox="0 0 16 16"><path d="M8 1v5l-4 4v5M8 6l4 4v5M2 12.5 4 15l2-2.5M10 12.5 12 15l2-2.5"/></svg>';
     bar.appendChild(forkIcon);
+    // The Git popup's Commit took this turn's work: an up arrow, which opens that commit's review.
+    if (turn.commit) {
+      const commitIcon = document.createElement("span");
+      commitIcon.className = "bar-icon bar-commit";
+      commitIcon.dataset.help = "commit mark";
+      commitIcon.title = `Commit ${turn.commit.hash.slice(0, 7)}: ${turn.commit.subject}`;
+      commitIcon.innerHTML = '<svg viewBox="0 0 16 16"><path d="M8 14V2M3.5 6.5 8 2l4.5 4.5"/></svg>';
+      bar.appendChild(commitIcon);
+    }
     // A plan or question turn's code leads its prompt. In a span so textHits skips it.
     if (turn.plan || turn.question) {
       const mode = document.createElement("span");
@@ -223,6 +232,7 @@ function render(): void {
     });
     bar.appendChild(document.createTextNode(typed || (turn.images?.length || turn.files?.length ? "" : "(empty prompt)")));
     bar.addEventListener("click", (event) => {
+      if ((event.target as HTMLElement).closest(".bar-commit")) return emit("review", turn.commit!.hash, turn.commit!.subject);
       if ((event.target as HTMLElement).closest(".bar-icon")) return void fork(turns().length - index - 1, turn.id);
       const icon = (event.target as HTMLElement).closest<HTMLElement>(".img-char");
       const mark = (event.target as HTMLElement).closest<HTMLElement>(".file-char");

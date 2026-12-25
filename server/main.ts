@@ -37,7 +37,7 @@
 //        planMode { sessionId, mode } -> {} (the footer's plan button, mode "", "question" or "plan": with plan every prompt is a read-only plan turn,
 //                                          with question a read-only Q turn (claudeCli.ts); `prompt` with approve: true is
 //                                          Enter on an empty prompt with a plan waiting: it turns plan mode off and sends PLAN_APPROVED as an ordinary turn)
-//        commit { message } -> {} (add everything, commit, push) | push {} -> {} (git push, for a commit whose push failed) | gitWeb {} -> { url } (origin's https page) | gitGraph -> { lines: [{ text, hash, message }] } (git log --graph)
+//        commit { message } -> {} (add everything, commit, push; the commit is marked on the last turn of each session that ran one since the commit before) | push {} -> {} (git push, for a commit whose push failed) | gitWeb {} -> { url } (origin's https page) | gitGraph -> { lines: [{ text, hash, message }] } (git log --graph)
 //        each with term, 0 to 2: which of the tab's terminals, and cwd, the folder its shell starts in (the tab needn't be this host's). termRead { id, at, cols, rows } -> { id, at, text, reset, idle, exited } (its pty, started on first ask: its output past at, waiting up to 2s for some; reset: the whole last 1000 lines; idle: ms since the last output or key)
 //        termSend { data } -> {} (keys as typed) | termResize { cols, rows } -> {} | termClear {} -> {} (the buffer down to the prompt line) | termClose {} -> {} (a terminal the page took out, by its Close or its shell's exit: forgotten, a pty still running ended) (server/term.ts)
 //        reword { hash, message } -> {} (a new subject for the branch's newest commit, pushed)
@@ -1057,6 +1057,8 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
   }
   if (name === "reword") {
     await rewordHead((...args) => git(project, ...args), String(body.hash ?? ""), String(body.message ?? "").trim());
+    // The amend gave the commit a new hash: the bars marked with the old one follow it.
+    markCommit(project, { hash: (await git(project, "rev-parse", "HEAD")).trim(), subject: String(body.message ?? "").trim() }, (turn) => turn.commit?.hash === body.hash);
     return {};
   }
   if (name === "commit") {
@@ -1493,11 +1495,27 @@ function parseStatus(out: string): { x: string; y: string; path: string; from?: 
   return files;
 }
 
-// The Git popup's Commit: everything staged, committed, and pushed.
+// The bars' commit marks (↑): set on the turns picked, saved, and sent to the pages.
+function markCommit(project: Project, mark: { hash: string; subject: string }, picked: (turn: ClaudeTurn, session: ClaudeSession) => boolean): void {
+  for (const session of project.sessions) {
+    const turns = session.turns.filter((turn) => picked(turn, session));
+    for (const turn of turns) turn.commit = mark;
+    if (turns.length) sendSession(project, session);
+  }
+  save(project);
+}
+
+// The Git popup's Commit: everything staged, committed, and pushed. Each session that ran a turn
+// since the commit before gets the new one marked on its last bar.
 async function commit(project: Project, message: string): Promise<object> {
   if (!message) throw new Error("A commit message is needed.");
+  // The commit before this one, in ms: 0 with none yet, so every session's last turn counts as new.
+  const before = Number(await git(project, "log", "-1", "--format=%ct").catch(() => "")) * 1000 || 0;
   await git(project, "add", "-A");
   await git(project, "commit", "-m", message);
+  // Marked ahead of the push: a failed push still leaves the commit.
+  const mark = { hash: (await git(project, "rev-parse", "HEAD")).trim(), subject: message.split("\n")[0]! };
+  markCommit(project, mark, (turn, session) => turn === session.turns.at(-1) && (turn.completedAt ?? Date.now()) > before);
   try {
     await git(project, "push");
   } catch (error) {

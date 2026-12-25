@@ -614,7 +614,7 @@ onBeforeUnmount(() => {
       </div>
     </aside>
     <div class="divider" data-help="sidebar divider" @pointerdown="dragDivider"></div>
-    <Pane ref="pane" :tab="tab" :active="active" :session="selected" :status="selected ? statuses[selected.id] ?? null : null" :version="version" :ceilings="ceilings" :search="searchText" @started="select" @deploy-due="(due) => (deployDue = due)" @open-path="openWritten" />
+    <Pane ref="pane" :tab="tab" :active="active" :session="selected" :status="selected ? statuses[selected.id] ?? null : null" :version="version" :ceilings="ceilings" :search="searchText" @started="select" @deploy-due="(due) => (deployDue = due)" @open-path="openWritten" @review="(hash, subject) => gitPopup?.openCommit(hash, subject)" />
     <div v-if="side" class="divider side-divider" data-help="side divider" @pointerdown="dragSideDivider"></div>
     <Snips v-if="snipsOpened" own :shown="snipsShown" :tab="tab" :add-to-prompt="(text) => pane?.appendPrompt(text) ?? false" @close="emit('closeSide')" />
     <Snips v-if="globalSnipsOpened" :shown="globalSnipsShown" :tab="tab" :add-to-prompt="(text) => pane?.appendPrompt(text) ?? false" @close="emit('closeSide')" />

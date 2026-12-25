@@ -100,6 +100,8 @@ export interface ClaudeTurn {
   // The plan button was clicked after this plan turn: that ended the planning, so turning plan mode
   // on again never brings this plan back to wait for an answer.
   planClosed?: boolean;
+  // The Git popup's Commit ran with this the session's last turn: the commit that took its work (the bar's ↑).
+  commit?: { hash: string; subject: string };
 }
 
 export interface ClaudeSession {
