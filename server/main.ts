@@ -52,6 +52,7 @@
 //        models {} -> { payload: ModelList + contextTokens, limitsError, agy: { rows, error } } (the CLI's model list asked fresh, and agy's)
 //        updateCli {} -> {} (this host's `claude update` and `agy update`, the Models pane's Update; answers when both are done, a failure having gone out as cliUpdateFailed)
 //        defaultModel { model } -> {} (the Models pane's Default Model, as TURN_MODELS: what a new session starts on, kept in ~/.claude3/default-model)
+//        autoDefault { on } -> {} (the Models pane's Auto-switch box: whether the Default Model follows Fable's pace line, kept as ~/.claude3/default-model-auto)
 //        login -> { url } (starts this host's `claude auth login`) | loginCode { code } -> {} | loginCancel -> {}
 //        loginResult -> { done, account, error } (the page polls this; error is "" on success)
 //        fakeAuthNeeded -> {} (a test: raises this host's expired-login flag)
@@ -257,6 +258,12 @@ function loadSessions(file: string): ClaudeSession[] {
   } catch {
     return [];
   }
+  // Fable at medium effort is no longer a pick (the user, 2026-12-25: every model runs at xhigh).
+  for (const session of sessions) {
+    if ((session.model as string) === "medium") {
+      session.model = "fable";
+    }
+  }
   // A turn still open on load was cut off when this backend last stopped; its CLI died with it.
   for (const turn of sessions.flatMap((session) => session.turns)) {
     if (!turn.finished) {
@@ -311,7 +318,10 @@ let modelIds: Record<string, string> = {};
 // The Models pane's Default Model, kept per host; absent (never picked here), new sessions follow autoModel.
 const DEFAULT_MODEL_FILE = path.join(DATA_DIR, "default-model");
 let defaultModel: TurnModel | undefined = TURN_MODELS.find((model) => fs.existsSync(DEFAULT_MODEL_FILE) && model === fs.readFileSync(DEFAULT_MODEL_FILE, "utf8").trim());
-const modelPick = (): ModelList => ({ models, names: modelNames, ids: modelIds, defaultModel });
+// The Models pane's Auto-switch box, on while the file exists: off until it is ticked (the user, 2026-12-25).
+const AUTO_DEFAULT_FILE = path.join(DATA_DIR, "default-model-auto");
+let autoDefault = fs.existsSync(AUTO_DEFAULT_FILE);
+const modelPick = (): ModelList => ({ models, names: modelNames, ids: modelIds, defaultModel, autoDefault });
 function setModels(list: ModelList): void {
   ({ models, names: modelNames, ids: modelIds } = list);
   broadcast({ type: "modelPick", pick: modelPick() });
@@ -325,7 +335,8 @@ function setDefaultModel(model: TurnModel): void {
   repickModels();
 }
 // The Fable window's side of its pace line at the last reading that had one (fableSide), in a file so a crossing
-// across a restart still switches; "" until the first such reading, which then switches nothing.
+// across a restart still switches; "" until the first such reading, which then switches nothing. Kept up to date
+// with autoDefault off too, so ticking the box waits for the next crossing.
 const FABLE_SIDE_FILE = path.join(DATA_DIR, "fable-side");
 let fableSideWas = fs.existsSync(FABLE_SIDE_FILE) ? fs.readFileSync(FABLE_SIDE_FILE, "utf8").trim() : "";
 async function loadModels(): Promise<void> {
@@ -383,7 +394,7 @@ async function sendQuota(state?: QuotaState): Promise<void> {
       broadcast({ type: "quota", use: lastUse });
       const side = fableSide(lastUse);
       const switchTo = fableSwitch(fableSideWas, side);
-      if (switchTo) {
+      if (switchTo && autoDefault) {
         log(`Fable went ${side} its pace: Default Model ${switchTo}`);
         setDefaultModel(switchTo);
       }
@@ -913,6 +924,16 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
       throw new Error(`Unknown model ${String(body.model)}.`);
     }
     setDefaultModel(model);
+    return {};
+  }
+  if (name === "autoDefault") {
+    if (body.on === true) {
+      fs.writeFileSync(AUTO_DEFAULT_FILE, "");
+    } else {
+      fs.rmSync(AUTO_DEFAULT_FILE, { force: true });
+    }
+    autoDefault = body.on === true;
+    broadcast({ type: "modelPick", pick: modelPick() });
     return {};
   }
   if (name === "updateCli") {

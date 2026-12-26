@@ -342,6 +342,12 @@ async function setDefaultModel(select: HTMLSelectElement): Promise<void> {
   select.value = modelPicks[props.tab.host]?.defaultModel ?? "";
   if (failed.length) void say("The Default Model wasn't set on every host:\n" + failed.join("\n"));
 }
+// Whether the Default Model follows Fable's pace line by itself (server/main.ts's sendQuota), on every host at once too.
+async function setAutoDefault(box: HTMLInputElement): Promise<void> {
+  const failed = await postEveryHost("autoDefault", { on: box.checked });
+  box.checked = modelPicks[props.tab.host]?.autoDefault ?? false;
+  if (failed.length) void say("Auto-switch wasn't set on every host:\n" + failed.join("\n"));
+}
 // Asks every host (src/modelsWatch.ts), which also counts the pane as seen, clearing its light red; this tab's host fills the table.
 async function openModels(): Promise<void> {
   view.value = "models";
@@ -850,6 +856,7 @@ onBeforeUnmount(() => {
       </table>
       <div>{{ modelsNote }}</div>
       <label class="default-model">Default Model <select :value="modelPicks[tab.host]?.defaultModel ?? ''" aria-label="Default Model" data-help="Settings Default Model" @change="setDefaultModel($event.target as HTMLSelectElement)"><option v-for="pick in TURN_MODELS" :key="pick" :value="pick">{{ modelPickLabel(pick) }}</option></select></label>
+      <label class="auto-default" data-help="Settings Auto-switch"><input type="checkbox" :checked="modelPicks[tab.host]?.autoDefault ?? false" @change="setAutoDefault($event.target as HTMLInputElement)" />Auto-switch between O and F as Fable crosses its pace line</label>
     </div>
     <Teleport to="body">
       <dialog ref="teNotes" class="te-notes-pop">
@@ -943,6 +950,7 @@ onBeforeUnmount(() => {
 .settings .models-view td, .settings .models-view th { padding: 3px 20px 3px 0; text-align: left; vertical-align: top; white-space: nowrap; }
 .settings .models-view th { font-weight: 600; }
 .settings .models-view .default-model { display: block; margin-top: 8px; font-size: 14px; font-weight: 600; }
+.settings .models-view .auto-default { display: flex; align-items: center; gap: 6px; width: fit-content; margin-top: 8px; font-size: 14px; color: #000; cursor: pointer; }
 .settings .models-view .default-model select { margin-left: 8px; font-size: 14px; font-weight: 400; color: #000; }
 .settings .empty, .settings .error { border: 1px dashed var(--border); border-radius: 8px; padding: 18px; }
 .settings .error { background: #fdecec; border-style: solid; }

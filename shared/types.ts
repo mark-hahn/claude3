@@ -139,6 +139,8 @@ export interface ModelList {
   // The host's Default Model (the Models pane's list): what a new session starts on. Absent, never picked
   // on that host, new sessions follow autoModel. Only the backend's modelPick sets it, never the CLI's list.
   defaultModel?: TurnModel;
+  // The Models pane's Auto-switch box: the Default Model follows Fable's pace line (fableSwitch). Absent is off.
+  autoDefault?: boolean;
 }
 
 // A model value or id as shown on the page: no "claude-" prefix, no date suffix (a number past 100).
@@ -175,9 +177,9 @@ export function sortModels(values: string[], ids: Record<string, string>): strin
 // Models pane's Default Model lists the same ones, and a backend takes no other pick.
 // "neon" is Google's Gemini 4 Neon, run by the Antigravity CLI (server/agy.ts), not by Claude Code.
 export const TURN_MODELS = ["sonnet", "opus", "fable", "neon"] as const;
-// "medium" (M) is Fable at medium effort. It left the pickers on 2026-12-22: nothing can choose it now, but a
-// session stored on it still shows M and runs on it until its model button is clicked.
-export type TurnModel = (typeof TURN_MODELS)[number] | "medium";
+// A fifth, "medium" (M, Fable at medium effort), left the pickers on 2026-12-22 and is gone since 2026-12-25: a
+// session stored on it is loaded as fable (server/main.ts's loadSessions).
+export type TurnModel = (typeof TURN_MODELS)[number];
 // What a new session starts on while there is no quota reading to pick from (autoModel); a session with no
 // model stored, every one from before 2026-12-09, is O.
 export const NEW_SESSION_MODEL: TurnModel = "neon";
@@ -186,14 +188,14 @@ export const NEON = "gemini-4-neon";
 // A turn's model says which CLI ran it.
 export const isGemini = (model: string): boolean => model.startsWith("gemini-");
 
-// What a session's turns run on, in every tab on every host, hardwired by the user's rules (2026-11-29)
+// What a session's turns run on, in every tab on every host, hardwired by the user's rules (2026-12-25)
 // from the footer's model button alone; the plan button only makes them plan turns. Only the plain names
 // sonnet, opus and fable are ever run or advise; the whole Models tab is for reference. The CLI resolves
 // each to its family's newest as that CLI build knows it (5.5, 5.5 and 5.2 on 2.1.325): an old CLI means
 // old models. srv ran fable as 5.1 until 2026-11-29, from a stale 2.1.319 in ~/.local/bin (see the
 // architecture note's gotchas).
-//   S: Sonnet xhigh, Fable advisor    O (no model stored): Opus xhigh, Fable advisor
-//   F: Fable xhigh, no advisor        M (old sessions only): Fable medium, no advisor
+//   S: Sonnet xhigh, Opus advisor     O (no model stored): Opus xhigh, no advisor
+//   F: Fable xhigh, no advisor
 // An advisor takes a model only: neither the CLI nor the API has an effort for it.
 // Max is never used: it cost 2.3x xhigh for no better result.
 // `names` (the host's list) only dresses the title: "Sonnet 5.5" for sonnet.
@@ -202,14 +204,14 @@ export function modelChoice(pick: TurnModel | undefined, names: Record<string, s
   if (pick === "neon") {
     return { model: NEON, effort: "xhigh", advisor: "", title: "Gemini 4 Neon xhigh (Antigravity), no advisor" };
   }
-  const model = pick === "medium" ? "fable" : (pick ?? "opus");
-  const effort = pick === "medium" ? "medium" : "xhigh";
-  const advisor = model === "fable" ? "" : "fable";
+  const model = pick ?? "opus";
+  const effort = "xhigh";
+  const advisor = model === "sonnet" ? "opus" : "";
   const name = (value: string) => names[value] || value;
   return { model, effort, advisor, title: `${name(model)} ${effort}, ${advisor ? "advisor " + name(advisor) : "no advisor"}` };
 }
 
-// A pick as the Models pane's Default Model list shows it, in the bar hover's order: "O: Opus / xhigh / advisor Fable",
+// A pick as the Models pane's Default Model list shows it, in the bar hover's order: "S: Sonnet / xhigh / advisor Opus",
 // "N: Gemini 4 Neon / xhigh". Plain names, so no version.
 export function modelPickLabel(pick: TurnModel): string {
   const { model, effort, advisor } = modelChoice(pick);
@@ -228,7 +230,7 @@ export function compactLimit(session: Pick<ClaudeSession, "model" | "turns"> | n
   return Math.max(1000, (last?.contextWindow || defaultContextWindow(model)) - COMPACT_RESERVE);
 }
 
-// Single-letter model code (S, O, M, F, N) for a turn's model & effort; "" when unknown or absent.
+// Single-letter model code (S, O, F, N, and M on old Fable medium turns) for a turn's model & effort; "" when unknown or absent.
 export function turnModelCode(turn: Pick<ClaudeTurn, "model" | "modelId" | "effort"> | undefined): string {
   if (!turn) return "";
   const m = (turn.model || turn.modelId || "").toLowerCase();
@@ -355,8 +357,7 @@ export function paceScores(use: QuotaUse, nowMs: number): { claude: (number | nu
 // What a new session starts on while its host has no Default Model (ModelList.defaultModel; the user, 2026-12-10): of Claude and Gemini, the one further from running
 // over, each judged by the worse of its 5h and 7d scores. N when Gemini's is the lower, else O (a tie too).
 // Never F: a Fable turn spends Claude's 5h and 7d windows as well as its own, so it is never further from a
-// limit than O. Fable's window stays out of Claude's score: O's advisor hardly moves it (1 point over 358
-// O and S turns, 2026-11 to -12). No Gemini numbers (agy missing or signed out) is O; no reading at all is
+// limit than O. Fable's window stays out of Claude's score: an O turn doesn't use it. No Gemini numbers (agy missing or signed out) is O; no reading at all is
 // NEW_SESSION_MODEL.
 export function autoModel(use: QuotaUse | null, nowMs: number): TurnModel {
   if (!use) return NEW_SESSION_MODEL;
@@ -367,7 +368,7 @@ export function autoModel(use: QuotaUse | null, nowMs: number): TurnModel {
   return geminiScore !== null && (claudeScore === null || geminiScore < claudeScore) ? "neon" : "opus";
 }
 
-// The Default Model's auto-switch (the user, 2026-12-20; server/main.ts's sendQuota): which side of its pace line
+// The Default Model's auto-switch (the user, 2026-12-20; server/main.ts's sendQuota, while autoDefault is on): which side of its pace line
 // the Fable window is on at a reading, by paceScores' Fable score taken at the reading's own time, so the same
 // reading sent again never changes side. Null on the line or with no numbers: such a reading doesn't count.
 export function fableSide(use: QuotaUse): "over" | "under" | null {

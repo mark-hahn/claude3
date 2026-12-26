@@ -609,11 +609,10 @@ async function fork(count: number, turnId: string): Promise<void> {
 const draftModel = computed(() => modelPicks[props.tab.host]?.defaultModel ?? autoModel(quotaUse.value, now.value));
 
 // The model button steps S, O, F, N; the plan button turns plan mode on (P) or off (-). The backend keeps
-// both with the session and sends it back, so the labels follow the session. An old session still on M
-// (out of the round) steps to F, as it used to.
+// both with the session and sends it back, so the labels follow the session.
 function nextModel(): void {
   const model = props.session?.model ?? "opus";
-  const next = TURN_MODELS[(TURN_MODELS.indexOf(model === "medium" ? "opus" : model) + 1) % TURN_MODELS.length];
+  const next = TURN_MODELS[(TURN_MODELS.indexOf(model) + 1) % TURN_MODELS.length];
   post(props.tab, "model", { sessionId: props.session?.id, model: next }).catch(report);
 }
 // The plan button steps - (off), Q (question mode), P (plan mode), then back to -.

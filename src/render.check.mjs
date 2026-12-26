@@ -109,9 +109,9 @@ import * as path from "node:path";
   const live = { at: 1796934581142, windows: [{ pct: 3, resetsAt: 1796946000 }, { pct: 49, resetsAt: 1796961600 }, { pct: 53, resetsAt: 1796961600 }], spentUsd: 48.66, gemini: [{ pct: 24.2, resetsAt: 1796946309 }, { pct: 27.4, resetsAt: 1797457532 }] };
   assert.equal(autoModel(live, live.at), "opus");
   // The Models pane's Default Model list, in the user's own example's form.
-  assert.equal(modelPickLabel("opus"), "O: Opus / xhigh / advisor Fable");
+  assert.equal(modelPickLabel("sonnet"), "S: Sonnet / xhigh / advisor Opus");
+  assert.equal(modelPickLabel("opus"), "O: Opus / xhigh");
   assert.equal(modelPickLabel("fable"), "F: Fable / xhigh");
-  // M (Fable medium) is in neither picker; a session stored on it still runs on it (modelChoice, below).
   assert.deepEqual([...TURN_MODELS], ["sonnet", "opus", "fable", "neon"]);
   assert.equal(modelPickLabel("neon"), "N: Gemini 4 Neon / xhigh");
 }
@@ -557,19 +557,18 @@ assert.equal(fableWindow(weekly("Fable 5.2", 7, early), weekly("Fable 5.1", null
 assert.deepEqual(fableWindow(weekly("Opus", 5, early)), { key: "model", label: "Fable", pct: null, resetsAt: null });
 assert.equal(modelScopedWindow(undefined).pct, null);
 
-// The model a turn runs on, hardwired by the footer's model button (the user's table, 2026-11-29).
+// The model a turn runs on, hardwired by the footer's model button (the user's table, 2026-12-25).
 {
   const choice = (pick) => { const { model, effort, advisor } = modelChoice(pick); return [model, effort, advisor].join(" "); };
-  assert.equal(choice("sonnet"), "sonnet xhigh fable");
-  assert.equal(choice("opus"), "opus xhigh fable");
-  assert.equal(choice("medium"), "fable medium ");
+  assert.equal(choice("sonnet"), "sonnet xhigh opus");
+  assert.equal(choice("opus"), "opus xhigh ");
   assert.equal(choice("fable"), "fable xhigh ");
-  assert.equal(choice(undefined), "opus xhigh fable");
+  assert.equal(choice(undefined), "opus xhigh ");
   const names = { opus: "Opus 5.5", sonnet: "Sonnet 5.5", fable: "Fable 5.2" };
-  assert.equal(modelChoice("sonnet", names).title, "Sonnet 5.5 xhigh, advisor Fable 5.2");
-  assert.equal(modelChoice(undefined, names).title, "Opus 5.5 xhigh, advisor Fable 5.2");
+  assert.equal(modelChoice("sonnet", names).title, "Sonnet 5.5 xhigh, advisor Opus 5.5");
+  assert.equal(modelChoice(undefined, names).title, "Opus 5.5 xhigh, no advisor");
   // No list yet (a backend still asking its CLI): the names themselves.
-  assert.equal(modelChoice("opus").title, "opus xhigh, advisor fable");
+  assert.equal(modelChoice("sonnet").title, "sonnet xhigh, advisor opus");
   assert.equal(turnModelCode(undefined), "");
   assert.equal(turnModelCode({ model: "sonnet", modelId: "claude-sonnet-5-5", effort: "xhigh" }), "S");
   assert.equal(turnModelCode({ model: "claude-opus-5-5", modelId: "claude-opus-5-5", effort: "xhigh" }), "O");
