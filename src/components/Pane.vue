@@ -707,10 +707,10 @@ let runLive = false;
 function showRunLive(output: string): void {
   if (runLive) putRun(`./run in ${props.tab.label} running...\n\n${output}`);
 }
-// A ./run that worked shows its whole output for 3 seconds, unless Close had hidden it, and then
+// A ./run that worked shows its whole output for 1.5 seconds, unless Close had hidden it, and then
 // closes its dialog by itself. A failed one keeps its output up, under the error dialog, and in
 // sessionStorage, so a reload shows both again until they are closed.
-const RUN_HOLD_MS = 3000;
+const RUN_HOLD_MS = 1500;
 let runHold = 0;
 function showRun(text: string, failure = ""): void {
   const hidden = !runLive;
