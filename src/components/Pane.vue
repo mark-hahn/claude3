@@ -997,6 +997,9 @@ async function send(text: string, keepDraft: boolean, snips: boolean, approve = 
   // Sending during a run stops that run and takes this prompt instead; a run waiting on a
   // background task takes it as a follow-up.
   if (!fresh && props.status?.active && props.status.phase !== "background" && !(await ask("Stop the running response and send this prompt instead?"))) return;
+  // The big prompt editor closes with the send, as the Snips do; a failed send opens it again.
+  const big = !keepDraft && bigPrompt.value;
+  if (big) setBigPrompt(false);
   if (!keepDraft) draft.value = "";
   // Every waiting picture and file rides with this prompt; a failed send puts them back.
   const key = sessionKey();
@@ -1013,13 +1016,11 @@ async function send(text: string, keepDraft: boolean, snips: boolean, approve = 
   pendingTurnCount = fresh ? 1 : turns().length + 1;
   try {
     const { sessionId } = await post<{ sessionId: string }>(props.tab, "prompt", { sessionId: fresh ? "" : props.session!.id, prompt: text, images: sending.map((stack) => stack.at(-1)), files: sendingFiles, ...(approve ? { approve: true } : {}) });
-    if (fresh) {
-      storeBig(sessionId, bigPrompt.value);
-      emit("started", sessionId);
-    }
+    if (fresh) emit("started", sessionId);
   } catch (error) {
     pendingTurnCount = 0;
     if (!keepDraft) draft.value = text;
+    if (big) setBigPrompt(true);
     if (sending.length) {
       waiting[key] = [...sending, ...(waiting[key] ?? [])];
       storeImages();
@@ -1084,8 +1085,8 @@ function fitPrompt(): void {
 
 // bigPromptEditor: the prompt box takes the pane's full height on the left, and the history and
 // the controls share the column to its right. Ctrl-Alt-click in the box or Ctrl-Alt-Z anywhere in
-// the tab toggles it. Each session keeps its own flag, in localStorage, so a reload comes back in
-// the same layout; a session started from the new-session draft takes the draft's.
+// the tab toggles it, and sending a prompt closes it. Each session keeps its own flag, in
+// localStorage, so a reload comes back in the same layout.
 // ponytail: flags of deleted sessions stay in localStorage; a few bytes each.
 const bigPrompt = ref(false);
 // Ctrl-wheel sizes the prompt box, apart from the history's size: the small box and the big one each

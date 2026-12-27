@@ -241,7 +241,7 @@ Alt-click: copy just this code, without the backticks.
 @prompt box
 Ctrl+Enter: send. In an empty box, brings back the last prompt to edit or send as it is.
 Up at the very start of the box: the session's previous prompt, each press an older one. Down at the very end: the next one, then the text you were typing.
-Ctrl-Alt-Z or Ctrl-Alt-click: the big prompt editor on or off. Ctrl-Alt-X there: show it as markdown.
+Ctrl-Alt-Z or Ctrl-Alt-click: the big prompt editor on or off; sending the prompt closes it. Ctrl-Alt-X there: show it as markdown.
 Ctrl-wheel: text size of the box, apart from the history's; the big prompt editor keeps a size of its own.
 Tab / Shift-Tab: make list items, or step them back. Enter: the next list item. Backspace: drop the dash. #: an empty item becomes a heading.
 Ctrl-J: join lines. Ctrl-D: delete the line. Ctrl-Shift-D: duplicate. Ctrl-Shift-Alt-U / L: upper / lower case. Shift-Alt-Left / Right: cursor undo / redo.
@@ -253,7 +253,7 @@ Enter in an empty box while a plan waits for an answer (the plan button shows P)
 
 @prompt markdown view
 The big prompt shown as markdown.
-Ctrl+Enter: send, back in the editor. Ctrl-Alt-X: back to editing. Ctrl-wheel: text size.
+Ctrl+Enter: send, which closes the big prompt editor. Ctrl-Alt-X: back to editing. Ctrl-wheel: text size.
 
 @stop button
 Click: stop the running response, or a background task it waits on.
