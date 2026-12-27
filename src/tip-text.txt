@@ -66,7 +66,7 @@ Click: open or close this project's own Snips, snippets of prompt text kept for 
 Ctrl-click: the same for the global Snips, shared by every project.
 
 @column button
-Click: takes the column right of the conversation to the next of its three settings: 0, +, -, and back to 0. The label is the one it has now.
+Click: takes the column right of the conversation to the next of its three settings: 0, +, -, and back to 0. The label is the one a click goes to, not the one it has now.
 0: closed.
 +: open, as wide as dragging its divider can make it. It opens on what it last showed in this tab, or Files.
 -: open at half the width of +.

@@ -94,8 +94,8 @@ function toggle(name: string): void {
   if (name === "git" && side.value !== name) widen();
   sides[current.value] = side.value === name ? "" : name;
 }
-// The button between ? and the gear: its label is how the column of the tab on show is now, and a click
-// takes it to the next of "0" closed, "+" as wide as its divider can drag it (a share of 1: the grid stops
+// The button between ? and the gear: a click takes the column of the tab on show to the next of these,
+// and its label is the one that click goes to: "0" closed, "+" as wide as its divider can drag it (a share of 1: the grid stops
 // it where the pane's dock would no longer fit) and "-" half that wide. Like a drag, the width is every tab's.
 // It opens on what the column last showed, the tree for the editor, whose file goes when the column closes.
 const wide = ref(localStorage.getItem("claude3.sideShare") === "1");
@@ -111,9 +111,9 @@ function widen(): void {
   wide.value = true;
   setShare(1);
 }
-const columnNow = computed(() => (!side.value ? "0" : wide.value ? "+" : "-"));
+const columnNext = computed(() => (!side.value ? "+" : wide.value ? "-" : "0"));
 function stepColumn(): void {
-  if (columnNow.value === "-") return toggle(side.value);
+  if (columnNext.value === "0") return toggle(side.value);
   const closed = !side.value;
   widen();
   if (closed) return toggle(lastSides[current.value] ?? "files");
@@ -173,7 +173,7 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
       </button>
       <span class="session-name">{{ sessionNames[current] }}</span>
       <span v-if="paceOver" class="pace-over" data-help="over pace dollar">$</span>
-      <button class="tab column-step" aria-label="Column width" :disabled="!currentTab" data-help="column button" @click="stepColumn">{{ columnNow }}</button>
+      <button class="tab column-step" aria-label="Column width" :disabled="!currentTab" data-help="column button" @click="stepColumn">{{ columnNext }}</button>
       <button class="tab files-toggle" :class="{ active: side.startsWith('file') }" :aria-pressed="side.startsWith('file')" :disabled="!currentTab" data-help="Files button" @click="toggle('files')">Files</button>
       <button class="tab git-toggle" :class="{ active: side === 'git', 'log-view': logView[current] }" :aria-pressed="side === 'git'" :disabled="!currentTab || noRepo[current]" data-help="Log button" @click="toggle('git')">Log</button>
       <button class="tab term-toggle" :class="{ active: side === 'term' }" :aria-pressed="side === 'term'" :disabled="!currentTab" data-help="Term button" @click="toggle('term')">Term</button>
