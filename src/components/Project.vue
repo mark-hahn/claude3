@@ -60,6 +60,11 @@ const selectedKey = `claude3.session.${props.tab.id}`;
 // '' is the moment before ensureOpen has a session; a prompt sent then makes its own.
 const selectedId = ref(localStorage.getItem(selectedKey) ?? "");
 const showTrash = ref(false);
+// The clock button, each tab's own: the cards sort by, and show, the time created instead of last updated.
+const byCreatedKey = `claude3.byCreated.${props.tab.id}`;
+const byCreated = ref(localStorage.getItem(byCreatedKey) === "1");
+watch(byCreated, (on) => localStorage.setItem(byCreatedKey, on ? "1" : ""));
+const cardTime = (session: ClaudeSession): number => (byCreated.value ? session.createdAt : session.updatedAt);
 // The trashed cards the trash list's delete button takes, and the card a shift-click runs from.
 const picked = ref(new Set<string>());
 let pickAnchor = "";
@@ -93,7 +98,7 @@ const visible = computed(() => {
   // A search takes in both lists. A running card is in every list (see running).
   const listed = (session: ClaudeSession): boolean => !!busy(session) || (searchText.value ? matches(session) : session.trashed === showTrash.value);
   // Newest first by the time each card shows; in a search the trashed ones after the rest (at the user's asking).
-  return sessions.filter(listed).sort((a, b) => (searchText.value ? Number(a.trashed) - Number(b.trashed) : 0) || b.updatedAt - a.updatedAt);
+  return sessions.filter(listed).sort((a, b) => (searchText.value ? Number(a.trashed) - Number(b.trashed) : 0) || cardTime(b) - cardTime(a));
 });
 // The card a ctrl-click set the time of. The list scrolls to the top once it shows that card first,
 // not when the post answers: the session event can land after the answer, and scroll anchoring
@@ -405,7 +410,7 @@ function clickCard(session: ClaudeSession, event: MouseEvent): void {
     if (!showTrash.value) return;
   }
   if (event.ctrlKey && !showTrash.value && !renamed) {
-    toTop = session.trashed ? "" : session.id;
+    toTop = session.trashed || byCreated.value ? "" : session.id;
     void post(props.tab, "touch", { sessionId: session.id }).catch((error) => ((toTop = ""), report(error)));
   }
   // The open card moves on from its pane's current hit; any other card starts at its first.
@@ -554,6 +559,9 @@ onBeforeUnmount(() => {
           <span>
             <button v-if="showTrash" class="delete" data-help="trash delete button" :disabled="!picked.size" @click="deletePicked">&#x1F5D1;{{ picked.size ? ` ${picked.size}` : "" }}</button>
             <button v-else class="clean" data-help="Clean button" :disabled="running || !visible.some((session) => session.turns.length)" @click="clean">Clean</button>
+            <button class="created-toggle" data-help="created sort button" aria-label="Sort by time created" :aria-pressed="byCreated" :class="{ active: byCreated }" @click="byCreated = !byCreated">
+              <svg viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+            </button>
           </span>
           <button class="trash-toggle" data-help="Trash button" :class="{ active: showTrash }" @click="toggleTrash">Trash</button>
           <div class="row">
@@ -599,7 +607,7 @@ onBeforeUnmount(() => {
             @blur="finishRename(session, true)"
           />
           <span v-else class="card-name" :class="{ 'search-hit': searchText && nameMatches(session) }">{{ cardTitle(session) }}</span>
-          <span class="card-meta">{{ timeLabel(session.updatedAt) }}</span>
+          <span class="card-meta">{{ timeLabel(cardTime(session)) }}</span>
           <span v-if="session.fromProject" class="card-from">From {{ session.fromProject }} project.</span>
           <span v-if="hitCounts.get(session.id)" class="card-hits">{{ hitCounts.get(session.id) }} {{ hitCounts.get(session.id) === 1 ? "match" : "matches" }}</span>
           <div class="card-actions">
@@ -650,11 +658,13 @@ onBeforeUnmount(() => {
 .tabs .new svg { display: block; margin: 0 auto; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .sidebar .top { display: flex; flex-direction: column; gap: 7px; flex: none; }
 .sidebar .row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
-/* Equal side columns hold the Trash button at the row's center whatever sits beside it. */
-.sidebar .head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 7px; align-items: center; }
-.sidebar .head > :first-child { justify-self: start; display: flex; align-items: center; gap: 4px; }
+/* Equal side columns hold the Trash button at the row's center whatever sits beside it, until the left one's buttons need more. */
+.sidebar .head { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr); gap: 7px; align-items: center; }
+.sidebar .head > :first-child { display: flex; align-items: center; gap: 4px; }
 .sidebar .top button { height: 25px; min-height: 0; flex: none; padding: 0 8px; }
 .sidebar .trash-toggle.active { background: #fbd9d9; border-color: #e4a7a7; }
+.sidebar .top .created-toggle { display: flex; align-items: center; justify-content: center; width: 25px; padding: 0; margin-left: auto; }
+.sidebar .top .created-toggle.active { background: #cfe8ff; }
 .sidebar .tabs-input { height: 25px; padding: 0 8px; }
 .sidebar .tabs-input.searching { background: #cfe8ff; }
 .sidebar .top .search-clear { width: 25px; padding: 0; }
