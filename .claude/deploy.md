@@ -88,8 +88,13 @@ these rules for other projects: change it with them.
   deploy (`stampFiles`, `run-<tab>.files`); and, for a stamp that names paths, a file saved while
   the deploy ran (`stampTime` counts a stamp written during the Run button's `./run` from that
   run's start, or from a `== sources frozen <epoch ms>` line in its output).
-- So a file the deploy itself rewrites under the stamped paths lights R until the next Run, and so
-  does saving a file without changing it.
+- A newer file that still holds what was deployed doesn't count (`changedFiles`): `stampFiles`
+  keeps a hash of each covered file in `run-<tab>.files` when it first sees a stamp. A file already
+  newer by then gets none and counts until the next deploy, so a file the deploy itself rewrites
+  under the stamped paths lights R until the next Run.
+- After a `./run` that started later than the stamp (it failed, so never stamped) times alone
+  count: it may have put an edit on some hosts that was undone since. A deploy that failed in a
+  terminal isn't known, so an edit undone after one is missed.
 - `Tab.deploySetup` (in `projects.json`): unset asks `deployCheck` before a prompt or a Run
   (a prompt in a folder with nothing but dot entries goes unasked);
   "done" is checked again before each `./run` and dropped when it no longer passes.

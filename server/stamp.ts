@@ -32,6 +32,17 @@ export function stampTime(stamp: number, run: { started: number; ended?: number;
   return run.frozen && run.frozen > run.started && run.frozen <= stamp ? run.frozen : run.started;
 }
 
+// The files that changed since a deploy, among those on disk (times: each one's mtime): newer than
+// `since` (stampTime) and not holding what was deployed. hashes has the deployed contents, hashOf
+// gives a file's now ("" when unreadable), so one edited and changed back, or saved as it was,
+// doesn't count. After a ./run that started later than the stamp and so never stamped (it failed, or
+// is still going) the times alone decide: it may have put an edit on some targets that was undone since.
+// ponytail: a deploy that failed in a terminal isn't known here, so an edit undone after one is missed.
+export function changedFiles(times: Map<string, number>, stamp: number, since: number, run: { started: number } | null, hashes: Record<string, string>, hashOf: (file: string) => string): string[] {
+  const unfinished = !!run && run.started > stamp;
+  return [...times].filter(([file, at]) => at > since && (unfinished || !hashes[file] || hashes[file] !== hashOf(file))).map(([file]) => file);
+}
+
 // The line a ./run prints, with the epoch ms it took the time at, once its own writes to its
 // sources are done and before it copies any: `echo "== sources frozen $(date +%s%3N)"`.
 export const FROZEN_LINE = /^== sources frozen (\d+)\s*$/m;

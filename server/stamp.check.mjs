@@ -1,6 +1,6 @@
 // Self-check for stamp.ts: `node server/stamp.check.mjs` (part of `npm test`).
 import assert from "node:assert/strict";
-import { FROZEN_LINE, stampProblem, stampTime } from "./stamp.ts";
+import { changedFiles, FROZEN_LINE, stampProblem, stampTime } from "./stamp.ts";
 
 const ok = (...texts) => assert.equal(stampProblem(texts), "", texts.join(" | "));
 const bad = (word, ...texts) => assert.match(stampProblem(texts), word, texts.join(" | "));
@@ -38,5 +38,15 @@ assert.equal(stampTime(500, { started: 400, ended: 600, frozen: 300 }), 400); //
 assert.equal(stampTime(700, { started: 400, ended: 600, frozen: 450 }), 700); // stamped later, from a terminal
 assert.equal(FROZEN_LINE.exec("x\n== sources frozen 1763002343123\r\ny")?.[1], "1763002343123");
 assert.equal(FROZEN_LINE.exec("echo == sources frozen 1"), null);
+
+// Stamped at 500: a newer file counts unless it holds what was deployed.
+const deployed = { old: "a", undone: "b", edited: "c", unreadable: "d" };
+const now = { old: "changed, same time", undone: "b", edited: "C", unreadable: "", added: "e" };
+const times = new Map([["old", 400], ["undone", 600], ["edited", 600], ["unreadable", 600], ["added", 600]]);
+const changed = (run, hashes = deployed) => changedFiles(times, 500, 500, run, hashes, (file) => now[file]);
+assert.deepEqual(changed(null), ["edited", "unreadable", "added"]);
+assert.deepEqual(changed({ started: 450 }), ["edited", "unreadable", "added"]); // the run that stamped
+assert.deepEqual(changed({ started: 550 }), ["undone", "edited", "unreadable", "added"]); // a later run never stamped
+assert.deepEqual(changed(null, {}), ["undone", "edited", "unreadable", "added"]); // no hashes kept
 
 console.log("stamp.check: ok");

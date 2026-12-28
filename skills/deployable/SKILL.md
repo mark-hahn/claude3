@@ -47,6 +47,8 @@ the user should see when they press Run.
   - A file named on a line of its own counts even if git ignores it (an `.env`). Under a folder
     or a glob, ignored files never count.
   - A tracked file deleted or renamed since the deploy counts too.
+  - A newer file that still holds what was deployed (edited and changed back) doesn't count, unless
+    the Run button's last `./run` failed.
   - A stamp written while the Run button's `./run` is going counts from when that run
     **started**, so a file saved during the deploy still raises the warning. So does a file the
     deploy itself rewrites under the stamped paths (`npm install` and a lock file): the warning

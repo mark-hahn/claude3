@@ -76,7 +76,7 @@ import { fileActions, upload } from "./files.ts";
 import { commitFiles, GRAPH_ARGS, headText, layoutGraph, MESSAGE_ARGS, parseMessages, rewordHead, webUrl } from "./gitGraph.ts";
 import { cancelLogin, loginResult, sendLoginCode, startLogin } from "./login.ts";
 import { checkCosts, QuotaService, speechmaticsCost, type QuotaState } from "./quota.ts";
-import { FROZEN_LINE, stampProblem, stampTime } from "./stamp.ts";
+import { changedFiles, FROZEN_LINE, stampProblem, stampTime } from "./stamp.ts";
 import { GIT_BASH, termClear, termClose, termRead, termResize, termSend } from "./term.ts";
 import { readTokenEconomizer } from "./tokenEconomizer.ts";
 
@@ -1314,7 +1314,7 @@ function runScript(project: Project, restartVite: boolean, force: boolean, id: s
 }
 
 // What the backend keeps about a project's ./run and stamp, in its own folder: the run's output
-// (log), exit code (status), start time and id (start), and what the stamp covered (files).
+// (log), exit code (status), start time and id (start), and what the stamp covered (files: stampSeen).
 function runFile(project: Project, extension: "log" | "status" | "start" | "files"): string {
   return path.join(DATA_DIR, `run-${project.tab.id.replace(/\W/g, "-")}.${extension}`);
 }
@@ -1352,29 +1352,52 @@ function runResult(project: Project): { done: boolean; code: number; output: str
   return { done: !!status, code: Number(status), output: read("log"), id: lastRun(project)?.id ?? "" };
 }
 
-// The tracked files a stamp covered when this backend first saw it, kept on disk too, since the
-// backend restarts more often than most projects deploy. One of them gone later was deleted or
-// renamed after the deploy, which no newer file shows. Tracked ones only: an untracked file there
-// one moment and gone the next is an editor's swap or temp file.
-const stampSeen = new Map<string, { stamp: number; files: string[] }>();
-function stampFiles(project: Project, stamp: number, present: string[]): string[] {
-  const file = runFile(project, "files");
+// A file's contents as a hash; "" when it can't be read (gone, or a folder).
+function fileHash(file: string): string {
+  try {
+    return createHash("sha1").update(fs.readFileSync(file)).digest("hex");
+  } catch {
+    return "";
+  }
+}
+
+// What a stamp covered when this backend first saw it, kept on disk too, since the backend restarts
+// more often than most projects deploy.
+// files: the tracked ones. One of them gone later was deleted or renamed after the deploy, which no
+// newer file shows. Tracked ones only: an untracked file there one moment and gone the next is an
+// editor's swap or temp file.
+// hashes: the contents deployed, of every covered file no newer than `since`; one already newer by
+// then has none, since what was deployed of it is gone. A record from before hashes gets them added.
+type StampSeen = { stamp: number; files: string[]; hashes: Record<string, string> };
+const stampSeen = new Map<string, StampSeen>();
+function stampFiles(project: Project, stamp: number, since: number, tracked: Set<string>, covered: Iterable<string>): StampSeen {
+  const kept = runFile(project, "files");
   let seen = stampSeen.get(project.tab.id);
   if (!seen) {
     try {
-      seen = JSON.parse(fs.readFileSync(file, "utf8")) as { stamp: number; files: string[] };
+      seen = JSON.parse(fs.readFileSync(kept, "utf8")) as StampSeen;
     } catch {} // none kept yet
   }
-  if (seen?.stamp !== stamp) {
-    seen = { stamp, files: present };
-    fs.writeFileSync(file, JSON.stringify(seen));
+  if (seen?.stamp === stamp && seen.hashes) {
+    stampSeen.set(project.tab.id, seen);
+    return seen;
   }
-  stampSeen.set(project.tab.id, seen);
-  return seen.files;
+  const hashes: Record<string, string> = {};
+  for (const name of covered) {
+    const file = path.join(project.tab.path, name);
+    const hash = fileHash(file);
+    // Its time is read after its contents, so a save in between can't pass for what was deployed.
+    if (hash && (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) <= since) hashes[name] = hash;
+  }
+  const fresh: StampSeen = { stamp, files: seen?.stamp === stamp ? seen.files : [...tracked], hashes };
+  fs.writeFileSync(kept, JSON.stringify(fresh));
+  stampSeen.set(project.tab.id, fresh);
+  return fresh;
 }
 
 // Whether the project needs a deploy before a prompt: its ./deploy (or ./run when it has none)
-// stamps .deployed when it finishes, and any git-visible file newer than that is undeployed.
+// stamps .deployed when it finishes, and any git-visible file newer than that is undeployed, unless
+// it still holds what was deployed (changedFiles).
 // A script can write paths into .deployed, what its deploy depends on, and then only those count;
 // a file named there on a line of its own counts even when git ignores it (an .env).
 // Also undeployed: a tracked file gone since the stamp was first seen (stampFiles) and, with paths
@@ -1416,9 +1439,11 @@ async function deployNeeded(project: Project): Promise<{ script: string; files: 
   };
   for (const entry of listed) take(entry.slice(2), !entry.startsWith("?"));
   for (const entry of paths) if (!times.has(entry) && isFile(cwd, entry)) take(entry, false);
-  const deleted = stampFiles(project, stamp, [...tracked]).filter((file) => !fs.existsSync(path.join(cwd, file)));
-  const since = paths.length ? stampTime(stamp, lastRun(project)) : stamp;
-  const files = [...times].filter(([, at]) => at > since).map(([file]) => file);
+  const last = lastRun(project);
+  const since = paths.length ? stampTime(stamp, last) : stamp;
+  const seen = stampFiles(project, stamp, since, tracked, times.keys());
+  const deleted = seen.files.filter((file) => !fs.existsSync(path.join(cwd, file)));
+  const files = changedFiles(times, stamp, since, last, seen.hashes, (file) => fileHash(path.join(cwd, file)));
   return { script, files: [...files, ...deleted.map((file) => `${file} (deleted)`)] };
 }
 
@@ -1575,13 +1600,7 @@ function stalePage(): string {
     return "It has no dist/source.json, so it was built before builds listed their sources and may be out of date.";
   }
   const changed = Object.entries(source.files)
-    .filter(([file, hash]) => {
-      try {
-        return createHash("sha1").update(fs.readFileSync(path.join(source.repo, file))).digest("hex") !== hash;
-      } catch {
-        return true; // gone
-      }
-    })
+    .filter(([file, hash]) => fileHash(path.join(source.repo, file)) !== hash)
     .map(([file]) => file);
   if (!changed.length) return "";
   const more = changed.length > 20 ? `\nand ${changed.length - 20} more` : "";
