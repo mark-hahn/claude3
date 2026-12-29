@@ -17,8 +17,10 @@ laptop's wsl.
 
 1. **Wifi first, for every phone wanted:** `phones scan` (or `phones scan <serial>...`). It scans
    192.168.1.1-254 for adb on port 5555, connects, and keeps the phones that are wanted: for each it
-   prints `<serial> <model> <ip>:5555` and leaves it connected on this host's adb. It exits 1 and
-   names each wanted phone it didn't find. Install to each found phone by its address with the
+   prints `<serial> <model> <ip>:5555` and leaves it connected on this host's adb. From the laptop, a
+   phone it can't reach is reached through hahnca.com instead, and its address is then
+   `127.0.0.N:5555`: always use the address `scan` printed, never one worked out from the phone's ip.
+   It exits 1 and names each wanted phone it didn't find. Install to each found phone by its address with the
    project's own command, or `adb -s <ip>:5555 install -r <apk>` with `ping -i 2 <ip>` running
    alongside (a dozing phone's wifi drops a long install), then `adb disconnect <ip>:5555`.
 2. **Any phone missing:** `phones usb`. Whatever host calls it, it runs on the laptop's wsl: srv gets
@@ -35,6 +37,10 @@ laptop's wsl.
 
 ## Gotchas
 
+- The laptop on `hahn-fi` (2.4 GHz) could not reach the 9a on `hahn-fi-5g` (2026-12-29): the router
+  dropped everything between those two, and only those two. Reconnecting either one's wifi didn't
+  help; the laptop on `hahn-fi-5g` did. That is what the way through hahnca.com is for: `scan`
+  opens an ssh tunnel per phone, which closes by itself after `adb disconnect 127.0.0.N:5555`.
 - Never send an APK over the usb cable: the usbipd link into wsl stalls on anything over a few
   hundred KB. The cable is only for `adb tcpip`; the install goes over wifi.
 - Never `adb usb`: it takes the phone off tcp. tcp mode lasts until the phone reboots or something

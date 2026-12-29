@@ -2,6 +2,8 @@
 # The user's Android phones on adb over wifi, for any project's phone deploy (SKILL.md here).
 #   phones scan [serial...]  find the phones on wifi adb (default: all three), leave them connected
 #                            and print "<serial> <model> <ip>:5555" for each; exit 1 if any is missing.
+#                            A phone the laptop can't reach is reached through hahnca.com: its address
+#                            is then 127.0.0.N:5555, a tunnel that closes after `adb disconnect` of it.
 #   phones usb               switch every phone on the laptop's usb cable to adb over wifi.
 # Run it with bash on any host: on win (Git Bash) it runs itself in the laptop's wsl, and on srv
 # `usb` runs it there too, through Windows' OpenSSH server.
@@ -14,6 +16,7 @@ PORT=5555
 # The laptop's reserved address; its sshd's shell is PowerShell, and `wsl` there reaches wsl's adb.
 LAPTOP=mark@192.168.1.62
 SELF=/root/.claude/skills/phone-deploy/phones   # this script, where the laptop's wsl has it
+REMOTE=hahnca.com
 # srv only: the laptop's adb key, which the phones trust. An adb server started without it can't log in.
 VENDOR_KEY=/root/.android/wsl-adbkey
 PS=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
@@ -25,8 +28,50 @@ TCPIP_SETTLE_S=4
 case $(uname -s) in MINGW* | MSYS*) exec env MSYS_NO_PATHCONV=1 wsl.exe -e bash "$SELF" "$@" ;; esac
 on_wsl() { grep -qi microsoft /proc/version; }
 
+# Connects adb to <ip:port>. A phone in scan's want and not yet in its found is printed and left
+# connected; anything else is disconnected.
+take() {
+  local dev=$1 serial model
+  # a phone's wifi dozes: one that just answered the scan can give "No route to host"
+  for _ in 1 2 3; do
+    ping -c2 -W1 "${dev%:*}" >/dev/null 2>&1
+    adb connect "$dev" 2>&1 | grep -q 'connected to' && break
+    sleep 1
+  done
+  if timeout 5 adb -s "$dev" wait-for-device 2>/dev/null; then
+    serial=$(timeout 10 adb -s "$dev" shell getprop ro.serialno </dev/null | tr -d '\r')
+    if [[ -n $serial && " ${want[*]} " == *" $serial "* && " ${found[*]} " != *" $serial "* ]]; then
+      model=$(timeout 10 adb -s "$dev" shell getprop ro.product.model </dev/null | tr -d '\r')
+      echo "$serial $model $dev"
+      found+=("$serial")
+      return
+    fi
+  fi
+  adb disconnect "$dev" >/dev/null 2>&1
+}
+
+# Makes 127.0.0.N:5555 here lead to 192.168.1.N:5555 through the server. The adb is still this
+# laptop's, whose key the phones trust; the server's own adb, which hvac2 installs with, is left alone.
+# The tunnel outlives this script and ends once adb no longer lists the address. Its ping keeps the
+# phone's wifi awake (the caller's own ping only reaches 127.0.0.N); with -O it prints even when the
+# phone is silent, so it ends when the tunnel does.
+tunnel() {   # <ip>
+  local dev=127.0.0.${1##*.}:$PORT
+  [[ $(timeout 5 adb -s "$dev" get-state 2>/dev/null) == device ]] && return   # one is in use
+  adb disconnect "$dev" >/dev/null 2>&1
+  pkill -f -- "-L $dev:"
+  # every fd closed to the caller, which may be reading this script's output to its end
+  setsid nohup bash -c '
+    ssh -n -o BatchMode=yes -o ConnectTimeout=8 -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 \
+      -L "$1:$2:$3" "$4" "ping -O -i 2 $2" &
+    t=$!
+    sleep 30
+    while kill -0 $t && adb devices | grep -q "^$1"; do sleep 5; done
+    kill $t' _ "$dev" "$1" "$PORT" "$REMOTE" </dev/null >/dev/null 2>&1 &
+}
+
 scan() {
-  local want=("$@") hits ip dev serial model found=() s rc=0
+  local want=("$@") hits ip found=() s rc=0
   ((${#want[@]})) || want=("${PHONES[@]}")
   if [[ -f $VENDOR_KEY ]]; then
     local pid
@@ -43,27 +88,17 @@ scan() {
   fi
   adb start-server >/dev/null 2>&1
   hits=$(for i in $(seq 1 254); do (nc -z -w3 $LAN.$i $PORT 2>/dev/null && echo $LAN.$i) & done; wait)
-  for ip in $hits; do
-    dev=$ip:$PORT
-    # a phone's wifi dozes: one that just answered the scan can give "No route to host"
-    for _ in 1 2 3; do
-      ping -c2 -W1 "$ip" >/dev/null 2>&1
-      adb connect "$dev" 2>&1 | grep -q 'connected to' && break
-      sleep 1
+  for ip in $hits; do take "$ip:$PORT"; done
+  # The laptop and a phone can both be on the wifi and not reach each other (2026-12-29: the router
+  # dropped everything between them), while the server reaches both.
+  if on_wsl && ((${#found[@]} < ${#want[@]})); then
+    for ip in $(ssh -n -o BatchMode=yes -o ConnectTimeout=8 "$REMOTE" "for i in \$(seq 254); do (nc -z -w3 $LAN.\$i $PORT 2>/dev/null && echo $LAN.\$i) & done; wait"); do
+      ((${#found[@]} < ${#want[@]})) || break
+      grep -qx "$ip" <<<"$hits" && continue   # the laptop reached it: tried above
+      tunnel "$ip"
+      take "127.0.0.${ip##*.}:$PORT"
     done
-    if ! timeout 5 adb -s "$dev" wait-for-device 2>/dev/null; then
-      adb disconnect "$dev" >/dev/null 2>&1
-      continue
-    fi
-    serial=$(adb -s "$dev" shell getprop ro.serialno | tr -d '\r')
-    if [[ " ${want[*]} " == *" $serial "* && " ${found[*]} " != *" $serial "* ]]; then
-      model=$(adb -s "$dev" shell getprop ro.product.model | tr -d '\r')
-      echo "$serial $model $dev"
-      found+=("$serial")
-    else
-      adb disconnect "$dev" >/dev/null 2>&1
-    fi
-  done
+  fi
   for s in "${want[@]}"; do
     [[ " ${found[*]} " == *" $s "* ]] || { echo "!! $s (${NAME[$s]:-unknown}) is not on wifi adb" >&2; rc=1; }
   done
