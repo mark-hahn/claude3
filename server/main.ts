@@ -70,7 +70,7 @@ import { FIRST_TABS, HOSTS, ORIGINS, STATS_URL, type HostName, type Tab } from "
 import { ANSWER_MARK, AUTH_FAILED, autoModel, awaitingPlan, CLI_MISSING, defaultContextWindow, fableSide, fableSwitch, fileNote, imageNote, isGemini, modelChoice, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type QuotaUse, type RunningStatus, type ServerEvent, type StreamEvent, type TurnModel } from "../shared/types.ts";
 import { agyEnv, agyModels, AgyRunner, AgyUnavailable, agyUsage, handoff } from "./agy.ts";
 import { captureScreen, PNG_DATA_URI } from "./capture.ts";
-import { childEnv, ClaudeCliRunner, copySessionTranscript, pruneCliDebug, setCliLog, swapSessionTranscripts, transcriptPath, truncateSessionTranscript, type RunLimits } from "./claudeCli.ts";
+import { childEnv, ClaudeCliRunner, copySessionTranscript, modeNote, pruneCliDebug, setCliLog, swapSessionTranscripts, transcriptPath, truncateSessionTranscript, type RunLimits } from "./claudeCli.ts";
 import { contextTable } from "./contextStats.ts";
 import { fileActions, upload } from "./files.ts";
 import { commitFiles, GRAPH_ARGS, headText, layoutGraph, MESSAGE_ARGS, parseMessages, rewordHead, webUrl } from "./gitGraph.ts";
@@ -629,9 +629,9 @@ async function runTurn(project: Project, session: ClaudeSession, prompt: string,
       sessionId: session.id,
       turnId: turn.id,
       prompt: sent,
+      note: modeNote(permissionModeOf(session), session.turns),
       model,
       effort,
-      contextWindow: turn.contextWindow,
       // Claude Code 2.1.334 cut its default ("auto") window to about 400K on 1M models; the user wants each
       // model's full window back (2026-12-09), which is also what the footer's context stat counts toward.
       compactWindow: turn.contextWindow,
@@ -758,7 +758,6 @@ async function ctxTable(project: Project, session: ClaudeSession): Promise<unkno
       sessionId: session.id,
       workspacePath: project.tab.path,
       model,
-      contextWindow: windows[model] ?? defaultContextWindow(model),
       compactWindow: windows[model] ?? defaultContextWindow(model),
       permissionMode: LIMITS.permissionMode,
       advisor,

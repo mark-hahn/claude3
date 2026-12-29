@@ -3,7 +3,7 @@ import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { CLI_MISSING, TOOL_DETAIL_MARK, TOOL_LINE_MARK, type ClaudePhase, type ClaudeRunResult, type ModelMap, type PonySkip, type RunningStatus } from "../shared/types.ts";
+import { CLI_MISSING, TOOL_DETAIL_MARK, TOOL_LINE_MARK, type ClaudePhase, type ClaudeRunResult, type ClaudeTurn, type ModelMap, type PonySkip, type RunningStatus } from "../shared/types.ts";
 
 // Ported from claude2's src/claudeCli.ts, which has the history behind most of what is here.
 // Dropped for now with the features that used them: Cap's --add-dir, the git changes check,
@@ -26,6 +26,22 @@ export const QUESTION_RULE = [
   "Before your final message remove everything you made, stop every process you started and undo every other change. If something could not be put back, say so in that message.",
   "If the prompt asks for a change that is meant to last, don't make it: say what you would change and tell the user to switch the button off Q.",
 ].join(" ");
+// A -p run has no ExitPlanMode tool, so a plan is only ever what the final message says. Without
+// this the final message is a summary that points at the plan file, which the page can't show.
+const PLAN_RULE = "This turn is in plan mode and the session has no ExitPlanMode tool (do not search for one). Make the complete plan your final message, in full, never a summary of a plan file. The user approves it in the claude3 page.";
+
+// What the plan button adds to a Claude prompt: the rule of the mode it shows, and for a mode an earlier
+// turn had, that it is over. It goes with the prompt because the CLI saves the system prompt in the
+// transcript on a session's first turn and resumes with that one, whatever a later run passes. A session
+// begun before 2026-12-28 may have a mode's rule saved there for good, so "over" is said on every later turn.
+export function modeNote(mode: string, turns: Pick<ClaudeTurn, "plan" | "question">[]): string {
+  const over = (name: string): string => `${name} mode is now off. Any earlier rule for it, in the system prompt or with an earlier prompt, no longer applies, even where it says "this turn".`;
+  const lines = [
+    mode === "plan" ? PLAN_RULE : turns.some((turn) => turn.plan) ? over("Plan") : "",
+    mode === "question" ? QUESTION_RULE : turns.some((turn) => turn.question) ? over("Question") : "",
+  ].filter(Boolean);
+  return lines.length ? `[${lines.join(" ")}]` : "";
+}
 
 export interface RunLimits {
   maxTurns: number;
@@ -37,9 +53,10 @@ interface RunPromptOptions {
   sessionId: string;
   turnId: string;
   prompt: string;
+  // modeNote's text, "" for none.
+  note: string;
   model: string;
   effort: string;
-  contextWindow: number;
   // Handed to the CLI as its auto-compact window; null leaves the model's own window in charge.
   compactWindow: number | null;
   workspacePath: string;
@@ -75,7 +92,6 @@ export interface ContextProbeOptions {
   workspacePath: string;
   // Empty leaves the CLI on its own default model.
   model: string;
-  contextWindow: number;
   compactWindow: number | null;
   permissionMode: string;
   advisor: string;
@@ -248,7 +264,7 @@ export class ClaudeCliRunner {
       "--permission-mode",
       permissionMode === "question" ? "bypassPermissions" : permissionMode,
       "--append-system-prompt",
-      claude3SystemPrompt(options.contextWindow, permissionMode),
+      CLAUDE3_SYSTEM_PROMPT,
     ];
     if (options.limits.maxBudgetUsd > 0) {
       args.push("--max-budget-usd", String(options.limits.maxBudgetUsd));
@@ -302,7 +318,7 @@ export class ClaudeCliRunner {
     child.stdin.on("error", (error) => this.log(`Claude stdin error: ${error.message}`));
     // Left open on purpose: under stream-json input the CLI reads stdin for the whole run, and
     // closing it is what lets the process exit, so that waits until the result line lands.
-    child.stdin.write(userMessage(options.prompt));
+    child.stdin.write(userMessage(options.prompt, options.note));
 
     return await new Promise<ClaudeRunResult>((resolve, reject) => {
       // A follow-up prompt swaps in its own block: its promise, its callbacks, fresh counters.
@@ -523,7 +539,7 @@ export class ClaudeCliRunner {
         appendToolLine(startedLine(now), now);
         Object.assign(status, { turnId: next.turnId, turns: 0, costUsd: null, ponySkips: [], codeLines: 0, phase: "working", compactedAt: null, startedAt: Date.now(), lastEventAt: Date.now() });
         emitStatus();
-        child.stdin.write(userMessage(next.prompt));
+        child.stdin.write(userMessage(next.prompt, next.note));
       });
 
       const now = new Date();
@@ -858,7 +874,7 @@ export class ClaudeCliRunner {
       "--permission-mode",
       sanitizePermissionMode(options.permissionMode),
       "--append-system-prompt",
-      claude3SystemPrompt(options.contextWindow, options.permissionMode),
+      CLAUDE3_SYSTEM_PROMPT,
       "--settings",
       JSON.stringify(runSettings),
     ];
@@ -953,29 +969,20 @@ function mainModelWindow(modelUsage: Record<string, unknown> | undefined, modelI
   return window !== null && window > 0 ? window : null;
 }
 
-function claude3SystemPrompt(contextWindow: number, permissionMode: string): string {
-  return [
-    "You are running in the claude3 web app, a browser page of tabs, one per project.",
-    `The UI tracks a ${contextWindow.toLocaleString()} token context window for this session.`,
-    // A -p run has no ExitPlanMode tool, so a plan is only ever what the final message says. Without
-    // this the final message is a summary that points at the plan file, which the page can't show.
-    ...(permissionMode === "plan"
-      ? ["This turn is in plan mode and the session has no ExitPlanMode tool (do not search for one). Make the complete plan your final message, in full, never a summary of a plan file. The user approves it in the claude3 page."]
-      : []),
-    ...(permissionMode === "question"
-      ? [QUESTION_RULE]
-      : []),
-    // The sidebar's tool line is the Bash description; without one it falls back to the raw
-    // command, which the user reads as a bug. The model drops the field for a whole session
-    // once its first Bash call lacks it, so the rule names the first call in particular.
-    "IMPORTANT: Every Bash tool call MUST include the `description` field -- a short plain-English phrase saying what the command does, e.g. \"Find gutter code occurrences\". This is required even for quick greps and one-liners, and above all on the very first Bash call of the session: the claude3 UI shows that description as the tool line, and a missing one shows the raw command instead, which the user treats as a bug.",
-    // Also read by the CLI's prompt-suggestion request, which otherwise favours "commit this" or
-    // "push it" once a task is done.
-    "The user does all git commits and pushes themselves and never asks Claude to. Never predict a commit or push prompt.",
-    // The page shows only the run's last result once it ends (markAnswer in main.ts).
-    "When the run ends the page shows only your last message; everything before it, including what you wrote when a background task or Monitor event woke you, is hidden. So the last message must stand alone with the whole answer, not just a note that a task finished.",
-  ].join("\n");
-}
+// Only text that is the same on every turn of every session: the CLI saves a session's first system
+// prompt and ignores a different one later. What changes goes with the prompt (modeNote).
+const CLAUDE3_SYSTEM_PROMPT = [
+  "You are running in the claude3 web app, a browser page of tabs, one per project.",
+  // The sidebar's tool line is the Bash description; without one it falls back to the raw
+  // command, which the user reads as a bug. The model drops the field for a whole session
+  // once its first Bash call lacks it, so the rule names the first call in particular.
+  "IMPORTANT: Every Bash tool call MUST include the `description` field -- a short plain-English phrase saying what the command does, e.g. \"Find gutter code occurrences\". This is required even for quick greps and one-liners, and above all on the very first Bash call of the session: the claude3 UI shows that description as the tool line, and a missing one shows the raw command instead, which the user treats as a bug.",
+  // Also read by the CLI's prompt-suggestion request, which otherwise favours "commit this" or
+  // "push it" once a task is done.
+  "The user does all git commits and pushes themselves and never asks Claude to. Never predict a commit or push prompt.",
+  // The page shows only the run's last result once it ends (markAnswer in main.ts).
+  "When the run ends the page shows only your last message; everything before it, including what you wrote when a background task or Monitor event woke you, is hidden. So the last message must stand alone with the whole answer, not just a note that a task finished.",
+].join("\n");
 
 // One log line per CLI run the backend starts (main.ts hands over its log), to set beside the CLI's
 // own session-env folders and debug files when a login is lost.
@@ -1148,19 +1155,22 @@ export function truncateSessionTranscript(workspacePath: string, sessionId: stri
 }
 
 // A prompt's text as the transcript holds it: a plain string, or a list of blocks (the form
-// userMessage sends) whose text blocks are joined. Null for content with a tool result in it, or
-// no text at all: that entry is not a prompt.
+// userMessage sends) whose last text block it is, after any note. Null for content with a tool
+// result in it, or no text at all: that entry is not a prompt.
 function promptText(content: unknown): string | null {
   if (typeof content === "string") {
     return content;
   }
   const blocks = Array.isArray(content) ? content.map(recordOf) : [];
   const text = blocks.filter((block) => stringOf(block?.type) === "text");
-  return text.length && !blocks.some((block) => stringOf(block?.type) === "tool_result") ? text.map((block) => stringOf(block?.text)).join("") : null;
+  return text.length && !blocks.some((block) => stringOf(block?.type) === "tool_result") ? stringOf(text.at(-1)?.text) : null;
 }
 
-function userMessage(text: string): string {
-  return JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text }] }, parent_tool_use_id: null }) + "\n";
+// The note goes ahead, in a block of its own: the CLI looks for a slash command only at the start of the
+// last block, and the command's prompt still gets the note (checked on 2.1.358).
+function userMessage(text: string, note: string): string {
+  const content = (note ? [note, text] : [text]).map((part) => ({ type: "text", text: part }));
+  return JSON.stringify({ type: "user", message: { role: "user", content }, parent_tool_use_id: null }) + "\n";
 }
 
 function errorText(error: unknown): string {

@@ -144,16 +144,17 @@ Projects and sessions:
 - Session objects are plain, not reactive, and mutated in place as text streams in. `version`
   tells Vue the shape changed, and a delta refills only the growing box (`Pane.applyDelta`).
 - The answer mark goes at the run's last non-empty result text (`markAnswer`): each background
-  task or Monitor event wakes the CLI for a turn of its own, and `claude3SystemPrompt` asks for a
+  task or Monitor event wakes the CLI for a turn of its own, and `CLAUDE3_SYSTEM_PROMPT` asks for a
   last message that stands alone.
 - Run settings are fixed in `LIMITS` (`server/main.ts`). A run's model, effort and advisor come
   only from `modelChoice`, by the session's `model` (S, O, F, N in the footer). Of Claude's only
   the plain names `sonnet`, `opus` and `fable` run, and `effortArgs` refuses `max`. The Models table is for
   reference and picks nothing.
-- Plan button (- Q P): a `-p` run has no ExitPlanMode tool, so the system prompt asks for the
-  whole plan as the final message; `PLAN_APPROVED` clears `planMode`. Q is claude3's own mode
-  "question": an ordinary run (on N too) told by `QUESTION_RULE` to put back whatever it changes;
-  nothing enforces it. `canFollowUp` compares the mode.
+- The CLI saves the system prompt in the transcript on a session's first turn and `--resume` reuses
+  it, ignoring a new one. So `CLAUDE3_SYSTEM_PROMPT` never varies; per-turn text goes with the prompt.
+- Plan button (- Q P): `modeNote` sends the mode's rule ahead of the prompt. P asks for the whole
+  plan as the final message; `PLAN_APPROVED` clears `planMode`. Q ("question") is an ordinary run
+  (N too) told to put back whatever it changes; nothing enforces it.
 
 Page:
 
