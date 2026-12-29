@@ -79,6 +79,8 @@ function clickTab(tab: Tab, event: MouseEvent): void {
 const busy = reactive<Record<string, number>>({});
 // Per tab: its Git or Run button is highlighted.
 const highlighted = reactive<Record<string, boolean>>({});
+// Per tab: text waits in the prompt box of one of its sessions.
+const prompted = reactive<Record<string, boolean>>({});
 // Per tab: its folder is in no git repo, so there is no graph to open.
 const noRepo = reactive<Record<string, boolean>>({});
 // Per tab: the name of its selected session, on show in the strip for the tab on show.
@@ -167,7 +169,7 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
         <svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true"><rect x="1" y="1.5" width="18" height="13" rx="3" /><path d="M7.5 1.5H4a3 3 0 0 0-3 3v7a3 3 0 0 0 3 3h3.5z" fill="currentColor" /></svg>
       </button>
       <span class="project-buttons"></span>
-      <Tabs ref="tabsDialog" :tabs="ordered" :highlighted="highlighted" :busy="busy" @show="(host, path) => (toShow = { host, path })" @closed="focusAsked++" @reorder="reorder" />
+      <Tabs ref="tabsDialog" :tabs="ordered" :highlighted="highlighted" :prompted="prompted" :busy="busy" @show="(host, path) => (toShow = { host, path })" @closed="focusAsked++" @reorder="reorder" />
       <button v-for="tab in opened" :key="tab.id" class="tab" :class="[tab.host, { selected: tab.id === current }]" :title="`${tab.path} (${tab.host})`" data-help="tab" @click="clickTab(tab, $event)">
         <span v-if="busy[tab.id] || highlighted[tab.id]" class="tab-dot" :class="{ due: !busy[tab.id] }">&#x25CF;</span>{{ tab.label }}
       </button>
@@ -181,7 +183,7 @@ provide("newProjectAt", (host: HostName, folder: string) => tabsDialog.value?.op
       <button class="tab keys-toggle" :class="{ active: side === 'keys' }" :aria-pressed="side === 'keys'" aria-label="Keys" data-help="keys button" @mousedown.prevent @click="toggle('keys')">?</button>
       <button class="tab settings-toggle" :class="{ active: side === 'settings', due: modelsChanged }" :aria-pressed="side === 'settings'" aria-label="Settings" data-help="Settings button" @click="toggle('settings')">&#x2699;&#xFE0E;</button>
     </nav>
-    <Project v-for="tab in sorted" :key="tab.id" :class="{ offstage: tab.id !== current }" :tab="tab" :active="tab.id === current" @busy="(count) => (busy[tab.id] = count)" @highlighted="(on) => (highlighted[tab.id] = on)" @no-repo="(none) => (noRepo[tab.id] = none)" @session-name="(name) => (sessionNames[tab.id] = name)" :side="sides[tab.id] ?? ''" :focus-asked="focusAsked" :sidebar-asked="sidebarAsked" :log-view-end="logViewEnd" @log-view="(on) => (logView[tab.id] = on)" @close-side="sides[tab.id] = ''" @open-file="sides[tab.id] = 'file'" @show-files="sides[tab.id] = 'files'" />
+    <Project v-for="tab in sorted" :key="tab.id" :class="{ offstage: tab.id !== current }" :tab="tab" :active="tab.id === current" @busy="(count) => (busy[tab.id] = count)" @highlighted="(on) => (highlighted[tab.id] = on)" @prompted="(on) => (prompted[tab.id] = on)" @no-repo="(none) => (noRepo[tab.id] = none)" @session-name="(name) => (sessionNames[tab.id] = name)" :side="sides[tab.id] ?? ''" :focus-asked="focusAsked" :sidebar-asked="sidebarAsked" :log-view-end="logViewEnd" @log-view="(on) => (logView[tab.id] = on)" @close-side="sides[tab.id] = ''" @open-file="sides[tab.id] = 'file'" @show-files="sides[tab.id] = 'files'" />
     <Snips v-if="!currentTab && side.startsWith('snips')" class="alone" :tab="NO_TAB" shown :add-to-prompt="() => false" @close="sides[current] = ''" />
     <Settings v-if="!currentTab && side === 'settings'" class="alone" :tab="NO_TAB" active @close="sides[current] = ''" />
     <Keys v-if="!currentTab && side === 'keys'" class="alone" />

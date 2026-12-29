@@ -5,7 +5,7 @@
 // export, presets (M), arrow-key navigation and the frozen pane.
 // The prompt box is a Monaco editor with claude2's editing (src/monaco.ts), and has claude2's big
 // prompt editor.
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import type { HostName, Tab } from "../../shared/config.ts";
 import { autoModel, awaitingPlan, compactLimit, modelChoice, PLAN_APPROVED, PLAN_WAIT, quotaSpend, shortModel, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type RunningStatus } from "../../shared/types.ts";
 import { modelPicks, post, postHost, quotaUse } from "../api.ts";
@@ -99,7 +99,7 @@ function notePinned(response: HTMLElement): void {
 // claude2 keeps its drafts beside the sessions, so a reload puts each one back in its session's box.
 // ponytail: drafts of deleted sessions stay in localStorage; prune them if the 5MB quota ever matters.
 const draftKey = (id: string): string => `draft:${props.tab.id}:${id}`;
-const drafts = new Map<string, string>();
+const drafts = reactive(new Map<string, string>());
 for (const key of Object.keys(localStorage)) {
   if (key.startsWith(draftKey(""))) drafts.set(key.slice(draftKey("").length), localStorage.getItem(key)!);
 }
@@ -474,8 +474,16 @@ function applyDelta(turnId: string, next: RunningStatus | null): void {
   fillResponse(response, turn, true);
   if (Number(node.dataset.index) === anchorIndex) requestAnimationFrame(() => syncSelectedBlock(pinned ? "bottom" : top));
 }
-// Sessions holding unsent text: the sidebar's sweep of empty sessions spares them.
-const drafted = (): string[] => [...drafts].filter(([, text]) => text.trim()).map(([id]) => id).concat(draft.value.trim() && props.session ? [props.session.id] : [], Object.keys(waiting), Object.keys(waitingFiles));
+// Sessions with text waiting in their prompt box ('' is the new-session draft). The one on show goes by the box, as its
+// entry in drafts is stale until the pane leaves it. hasText is apart so typing doesn't make a new set at every key.
+const hasText = computed(() => !!draft.value.trim());
+const texted = computed(() => {
+  const shown = props.session?.id ?? "";
+  const ids = new Set([...drafts].filter(([id, text]) => id !== shown && text.trim()).map(([id]) => id));
+  return hasText.value ? ids.add(shown) : ids;
+});
+// Sessions holding anything unsent: the sidebar's sweep of empty sessions spares them.
+const drafted = (): string[] => [...texted.value, ...Object.keys(waiting), ...Object.keys(waitingFiles)];
 // Text picked in the Snips joins the end of the prompt, on a line of its own, with the cursor after it.
 // An edit through Monaco, so ctrl-z takes it back. False when the box couldn't take it.
 // Into an empty box (no text, pictures or files) it is sent at once, after a dialog when the session has turns (commitChoice);
@@ -582,7 +590,7 @@ function paintSearchHit(): void {
   host.scrollTop += range.getBoundingClientRect().top - host.getBoundingClientRect().top - host.clientHeight / 2;
 }
 
-defineExpose({ applyDelta, drafted, appendPrompt, attach, focusPrompt, returnPrompt, stepSearch, runScript });
+defineExpose({ applyDelta, drafted, texted, appendPrompt, attach, focusPrompt, returnPrompt, stepSearch, runScript });
 
 // ---- the dock ----
 

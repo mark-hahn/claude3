@@ -10,8 +10,8 @@ import { say } from "../say.ts";
 import { folderName, sameName } from "../tabList.ts";
 import FolderPicker from "./FolderPicker.vue";
 
-// Every project, in the order dragged here, which have their Git or Run button highlighted, open or closed, and how many sessions each has running.
-const props = defineProps<{ tabs: Tab[]; highlighted: Record<string, boolean>; busy: Record<string, number> }>();
+// Every project, in the order dragged here, which have their Git or Run button highlighted, open or closed, which have text waiting in a session's prompt box (the P on their line), and how many sessions each has running.
+const props = defineProps<{ tabs: Tab[]; highlighted: Record<string, boolean>; prompted: Record<string, boolean>; busy: Record<string, number> }>();
 const emit = defineEmits<{ show: [host: HostName, path: string]; closed: []; reorder: [ids: string[]] }>();
 
 // A dragged card takes the place of each card it passes over, and the new order goes up at once,
@@ -260,7 +260,7 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
           @keydown.esc.prevent="finishRename(tab, false)"
           @blur="finishRename(tab, true)"
         />
-        <template v-else><span class="tabs-label">{{ tab.label }}</span><span class="tab-dot" :class="{ due: !busy[tab.id], off: !busy[tab.id] && !highlighted[tab.id] }" :title="busy[tab.id] ? 'Responding' : highlighted[tab.id] ? 'Git or Run is highlighted' : undefined">&#x25CF;</span><span class="tabs-snip" :class="{ off: !snipped[tab.id] }" title="Its own Snips aren't empty">S</span><span class="tabs-host">{{ tab.host }}</span></template>
+        <template v-else><span class="tabs-label">{{ tab.label }}</span><span class="tab-dot" :class="{ due: !busy[tab.id], off: !busy[tab.id] && !highlighted[tab.id] }" :title="busy[tab.id] ? 'Responding' : highlighted[tab.id] ? 'Git or Run is highlighted' : undefined">&#x25CF;</span><span class="tabs-snip" :class="{ off: !snipped[tab.id] }" title="Its own Snips aren't empty">S</span><span class="tabs-snip" :class="{ off: !prompted[tab.id] }" title="Text is waiting in a session's prompt box">P</span><span class="tabs-host">{{ tab.host }}</span></template>
       </div>
     </section>
   </dialog>
@@ -309,14 +309,14 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
 .tabs-name.picked { background: #fbf3c4; }
 /* A fixed width, wider than any host (bold too), so the names start at the same x. */
 .tabs-host { display: inline-block; min-width: 3em; margin-right: 6px; color: #4da3e0; }
-/* A project with no dot keeps the dot's room, so the S and host columns line up. */
+/* A project with no dot keeps the dot's room, so the S, P and host columns line up. */
 .tabs-name .tab-dot.off { visibility: hidden; }
-/* The S of a project whose own Snips aren't empty; the others keep its room, so the hosts line up. Wide enough for a bold S. */
+/* The S of a project whose own Snips aren't empty and the P of one with text in a session's prompt box; the others keep their room, so the hosts line up. Wide enough for a bold letter. */
 .tabs-snip { display: inline-block; min-width: 1.1em; }
 .tabs-snip.off { visibility: hidden; }
 /* The Tabs dialog and its delete dialog: 15% over the page's 14px. FolderPicker's (Files and Term use it too) stays at 14px. */
 .tabs-manager { font-size: 16.1px; }
-/* The Tabs dialog's projects as one-line cards: the name at the left, then the dot, S and host at the right. */
+/* The Tabs dialog's projects as one-line cards: the name at the left, then the dot, S, P and host at the right. */
 .tabs-cards { display: flex; flex-direction: column; gap: 4px; }
 .tabs-card { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
 .tabs-card:hover { background: linear-gradient(var(--wash), var(--wash)), #fff; }

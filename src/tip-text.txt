@@ -97,6 +97,7 @@ Click: show the project, opening it if closed, and close the dialog. To close a 
 Drag: move it up or down the list. The tabs along the top follow the same order, which this browser keeps.
 Long press: rename it.
 Ctrl-click: delete the project, after a dialog that asks where its sessions go. Its folder is left alone.
+S: the project's own Snips aren't empty. P: text is waiting in the prompt box of one of its sessions (those in the trash don't count).
 
 @delete project target
 Click: None, or a project to receive the sessions of the project being deleted (on any host). They go to its trash for good, to be read and deleted, never restored.
@@ -177,6 +178,7 @@ Long press: rename it.
 Alt-click: copy its name.
 Ctrl-click: open it and set its last updated time to now, moving it to the top (it stays put when the clock button sorts by time created).
 Prefix (S:, O:, M:, F:, N:): the model used for the first prompt in the session.
+p left of the turn count: text is waiting in the session's prompt box.
 "From <name> project.": a session moved here when that project was deleted. It stays in the trash for good: no R, and it can't be forked.
 On the trash list: click picks just it, ctrl-click adds or drops it, shift-click adds a run.
 Hover: its first prompt.

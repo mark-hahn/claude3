@@ -49,7 +49,7 @@ function closeTerm(slot: number): void {
   terms.value = terms.value.filter((one) => one.slot !== slot);
   void nextTick(() => termPanes.value.at(-1)?.focus());
 }
-const emit = defineEmits<{ busy: [count: number]; closeSide: []; openFile: []; showFiles: []; highlighted: [on: boolean]; noRepo: [none: boolean]; sessionName: [name: string]; logView: [on: boolean] }>();
+const emit = defineEmits<{ busy: [count: number]; closeSide: []; openFile: []; showFiles: []; highlighted: [on: boolean]; prompted: [on: boolean]; noRepo: [none: boolean]; sessionName: [name: string]; logView: [on: boolean] }>();
 
 // Plain objects mutated in place as text streams in; `version` tells Vue when the shape changed.
 let sessions: ClaudeSession[] = [];
@@ -465,6 +465,14 @@ watch(statuses, (all) => emit("busy", Object.values(all).filter((status) => stat
 const gitDirty = ref(false);
 const deployDue = ref(false);
 watch(() => gitDirty.value || deployDue.value, (on) => emit("highlighted", on));
+// Text waits in the prompt box of any session outside the trash, for the P in the Tabs dialog. Checked against the
+// list because Pane keeps the text of deleted sessions.
+const prompted = computed(() => {
+  void version.value;
+  const texted = pane.value?.texted;
+  return !!texted && (texted.has("") || sessions.some((session) => !session.trashed && texted.has(session.id)));
+});
+watch(prompted, (on) => emit("prompted", on));
 // A click on a line number in the Git popup's diff: that file in the Files pane's editor, at that
 // line. By way of the tree, so an editor already open saves and closes first; Files is there to ask
 // once the column has changed.
@@ -616,6 +624,7 @@ onBeforeUnmount(() => {
             </span>
             <button v-if="!session.trashed" v-show="!busy(session)" class="card-trash" data-help="card trash button" @pointerdown.stop @click.stop="trash(session, true)">&#x1F5D1;</button>
             <button v-else-if="!session.fromProject" class="card-restore" data-help="card restore button" @pointerdown.stop @click.stop="trash(session, false)">R</button>
+            <span v-if="pane?.texted.has(session.id)" title="Text is waiting in its prompt box">p</span>
             <span class="card-turns" title="Prompt turns">{{ session.turns.length }}</span>
           </div>
         </div>
