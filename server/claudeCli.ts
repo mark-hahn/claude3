@@ -3,7 +3,6 @@ import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { fileURLToPath } from "url";
 import { CLI_MISSING, TOOL_DETAIL_MARK, TOOL_LINE_MARK, type ClaudePhase, type ClaudeRunResult, type ModelMap, type PonySkip, type RunningStatus } from "../shared/types.ts";
 
 // Ported from claude2's src/claudeCli.ts, which has the history behind most of what is here.
@@ -14,14 +13,19 @@ import { CLI_MISSING, TOOL_DETAIL_MARK, TOOL_LINE_MARK, type ClaudePhase, type C
 const DUMP_RAW_MESSAGES = false;
 
 const titleBudgetUsd = 0.25;
-// "question" is claude3's own (the Q button), not the CLI's: see execute.
+// "question" is claude3's own (the Q button), not the CLI's: an ordinary run told QUESTION_RULE.
 const permissionModes = ["acceptEdits", "auto", "bypassPermissions", "dontAsk", "plan", "question"];
-// The Q turns' Bash hook, run by the node running this backend with its strip-types flag (win's node
-// 22 needs it for a .ts); forward slashes for Git Bash, which runs it on win (the hook's shell: "bash").
-// A hook that fails any other way than exit 2 lets the command run, so a node that can't start it at
-// all refuses too (`|| exit 2`).
-const READ_ONLY_HOOK = [process.execPath, ...process.execArgv.filter((arg) => arg.includes("strip-types")), fileURLToPath(new URL("./readOnlyBash.ts", import.meta.url))]
-  .map((part) => `"${part.replace(/\\/g, "/")}"`).join(" ") + " --hook || exit 2";
+// What a question turn is told, here and on N (agy.ts). Nothing but this holds it to the rule: no check
+// can tell a scratch file that will be removed from one that won't.
+export const QUESTION_RULE = [
+  "This turn is in question mode (the Q button): answer the prompt and leave everything as you found it.",
+  "Any tool may be used: write and run scripts, make data and start processes when that helps find the answer, as long as the state when the turn ends is the same as when it started.",
+  "Put scratch files in a new temp folder outside the project. Leave existing files alone where you can; when one has to change for a test, copy it first and then undo exactly your own change. Other sessions may be editing the same project, so never restore with git checkout, reset, clean or stash.",
+  "Do nothing that can't be undone: no commits, pushes, deploys or sent messages.",
+  "Give any subagent these same rules.",
+  "Before your final message remove everything you made, stop every process you started and undo every other change. If something could not be put back, say so in that message.",
+  "If the prompt asks for a change that is meant to last, don't make it: say what you would change and tell the user to switch the button off Q.",
+].join(" ");
 
 export interface RunLimits {
   maxTurns: number;
@@ -226,9 +230,6 @@ export class ClaudeCliRunner {
     // as a stream-json message rather than raw text so that stdin stays open as a control channel
     // for the interrupt `stop` sends.
     const permissionMode = sanitizePermissionMode(options.limits.permissionMode);
-    // A question turn (Q) is an ordinary run without the tools that write or run other shells
-    // (SavePlugin and PowerShell are win's), and with every Bash call put to readOnlyBash.ts first.
-    const question = permissionMode === "question";
     const args = [
       "-p",
       "--output-format",
@@ -245,10 +246,9 @@ export class ClaudeCliRunner {
       mode === "resume" ? "--resume" : "--session-id",
       options.sessionId,
       "--permission-mode",
-      question ? "bypassPermissions" : permissionMode,
+      permissionMode === "question" ? "bypassPermissions" : permissionMode,
       "--append-system-prompt",
       claude3SystemPrompt(options.contextWindow, permissionMode),
-      ...(question ? ["--disallowedTools", "Edit,Write,NotebookEdit,Monitor,PowerShell,SavePlugin"] : []),
     ];
     if (options.limits.maxBudgetUsd > 0) {
       args.push("--max-budget-usd", String(options.limits.maxBudgetUsd));
@@ -258,9 +258,6 @@ export class ClaudeCliRunner {
     // where it would reach every session on the machine. Always sent: the CLI reads "" as no
     // advisor, so none here overrides an advisorModel left in any settings file.
     const runSettings: Record<string, unknown> = { advisorModel: options.advisor ? sanitizeModel(options.advisor) : "" };
-    if (question) {
-      runSettings.hooks = { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", shell: "bash", command: READ_ONLY_HOOK }] }] };
-    }
     if (options.fastMode) {
       // A -p run only gets fast mode from its --settings.
       runSettings.fastMode = true;
@@ -966,7 +963,7 @@ function claude3SystemPrompt(contextWindow: number, permissionMode: string): str
       ? ["This turn is in plan mode and the session has no ExitPlanMode tool (do not search for one). Make the complete plan your final message, in full, never a summary of a plan file. The user approves it in the claude3 page."]
       : []),
     ...(permissionMode === "question"
-      ? ["This turn is in question mode (the Q button): read and answer, change nothing. Edit, Write and NotebookEdit are off, and a hook refuses any Bash command that isn't read-only. If the prompt asks for a change, don't work around the limits: say what you would change and tell the user to switch the button off Q."]
+      ? [QUESTION_RULE]
       : []),
     // The sidebar's tool line is the Bash description; without one it falls back to the raw
     // command, which the user reads as a bug. The model drops the field for a whole session

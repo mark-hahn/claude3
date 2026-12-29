@@ -35,7 +35,7 @@
 //        delete { sessionIds } -> {} (permanently remove those of them that are in the trash)
 //        model { sessionId, model } -> {} (sonnet, opus, fable or neon, as TURN_MODELS: the session's model choice, the footer's model button; neon turns run on agy, server/agy.ts)
 //        planMode { sessionId, mode } -> {} (the footer's plan button, mode "", "question" or "plan": with plan every prompt is a read-only plan turn,
-//                                          with question a read-only Q turn (claudeCli.ts); `prompt` with approve: true is
+//                                          with question a Q turn, which puts back whatever it changed (claudeCli.ts's QUESTION_RULE); `prompt` with approve: true is
 //                                          Enter on an empty prompt with a plan waiting: it turns plan mode off and sends PLAN_APPROVED as an ordinary turn)
 //        commit { message } -> {} (add everything, commit, push; the commit is marked on the last turn of each session that ran one since the commit before) | push {} -> {} (git push, for a commit whose push failed) | gitWeb {} -> { url } (origin's https page) | gitGraph -> { lines: [{ text, hash, message }] } (git log --graph)
 //        each with term, 0 to 2: which of the tab's terminals, and cwd, the folder its shell starts in (the tab needn't be this host's). termRead { id, at, cols, rows } -> { id, at, text, reset, idle, exited } (its pty, started on first ask: its output past at, waiting up to 2s for some; reset: the whole last 1000 lines; idle: ms since the last output or key)
@@ -553,7 +553,7 @@ function permissionModeOf(session: ClaudeSession): string {
 async function runTurn(project: Project, session: ClaudeSession, prompt: string, images: string[], files: AttachedFile[] = []): Promise<void> {
   const workspacePath = project.tab.path;
   // A plan turn runs the CLI in its read-only plan mode, on the model button's model like any other turn;
-  // a question turn (Q) runs read-only too, by claudeCli.ts's limits.
+  // a question turn (Q) is an ordinary one told to put back whatever it changed.
   const planning = session.planMode === true;
   const questioning = !planning && session.questionMode === true;
   const { model, effort, advisor } = modelChoice(session.model);

@@ -95,7 +95,7 @@ export interface ClaudeTurn {
   files?: AttachedFile[];
   // A plan turn: it ran in the CLI's plan mode (read-only), so its response is a plan.
   plan?: boolean;
-  // A question turn: the plan button showed Q, so it ran read-only (claudeCli.ts's question mode).
+  // A question turn: the plan button showed Q, so it had to put back whatever it changed (claudeCli.ts's QUESTION_RULE).
   question?: boolean;
   // The plan button was clicked after this plan turn: that ended the planning, so turning plan mode
   // on again never brings this plan back to wait for an answer.

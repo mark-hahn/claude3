@@ -1766,7 +1766,7 @@ onBeforeUnmount(() => {
           <div class="group">
             <button class="stop" data-help="stop button" :class="{ stopping: stopping && active }" aria-label="Stop" :disabled="!active" @click="stop">&#x25AA;</button>
             <button data-help="Cap button" :disabled="capturing || session?.trashed" @mousedown.prevent @click="capture">Cap</button>
-            <button class="pick" data-help="plan button" aria-label="plan or question mode" :title="session?.planMode ? 'Plan mode on: every prompt is a read-only plan turn' : session?.questionMode ? 'Question mode on: every prompt is a read-only turn, with no edits and only read-only Bash commands' : 'Plan and question modes off'" :disabled="!session || session.trashed" @mousedown.prevent @click="togglePlan">{{ session?.planMode ? "P" : session?.questionMode ? "Q" : "-" }}</button>
+            <button class="pick" data-help="plan button" aria-label="plan or question mode" :title="session?.planMode ? 'Plan mode on: every prompt is a read-only plan turn' : session?.questionMode ? 'Question mode on: every prompt may write and run scratch scripts and data, but puts everything back before it answers' : 'Plan and question modes off'" :disabled="!session || session.trashed" @mousedown.prevent @click="togglePlan">{{ session?.planMode ? "P" : session?.questionMode ? "Q" : "-" }}</button>
             <button class="pick" data-help="model button" aria-label="model" :title="'Turns run on ' + modelChoice(session ? session.model : draftModel, modelPicks[tab.host]?.names).title" :disabled="!session || session.trashed" @mousedown.prevent @click="nextModel">{{ (session ? session.model ?? "opus" : draftModel)[0].toUpperCase() }}</button>
           </div>
         </div>

@@ -82,9 +82,9 @@ const turn = (extra) => {
   assert.deepEqual(got.ids, [], "a reopened conversation keeps its id");
 }
 {
-  // A question turn (Q): agy's plan mode, with the question note instead of the plan one.
+  // A question turn (Q): agy's ordinary mode, with the question note.
   const { run } = turn({ agyId: "s7", questioning: true });
-  assert.match((await run).answer, /"mode":"plan","plan":false,"question":true/);
+  assert.match((await run).answer, /"mode":"default","plan":false,"question":true/);
 }
 {
   // A conversation agy no longer has: the turn runs in a new one, and says so.

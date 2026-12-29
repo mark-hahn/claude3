@@ -270,7 +270,7 @@ The picture waits in the prompt box; click its icon to see or crop it, ctrl-clic
 
 @plan button
 Click: step from off (-) to question mode (Q) to plan mode (P) and back to off.
-While it shows Q every prompt is a read-only question turn: Claude can't edit or write files, and Bash runs only read-only commands (a hook refuses the rest). On N, Gemini runs in its own plan mode, told to answer and change nothing.
+While it shows Q every prompt is a question turn: the model may write and run scripts and make data to find the answer, but is told to remove or undo all of it before it answers, and to make no lasting change. That is an instruction, not a lock.
 While it shows P every prompt becomes a read-only plan turn, on the model button's model; the response is the plan, with a yellow line under it saying it waits for an answer.
 Enter in the empty prompt box: approve the plan. This turns plan mode off and starts the turn that carries it out.
 Typed text and Ctrl+Enter: another plan turn, to change the plan.

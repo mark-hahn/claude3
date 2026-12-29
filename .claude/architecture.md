@@ -152,8 +152,8 @@ Projects and sessions:
   reference and picks nothing.
 - Plan button (- Q P): a `-p` run has no ExitPlanMode tool, so the system prompt asks for the
   whole plan as the final message; `PLAN_APPROVED` clears `planMode`. Q is claude3's own mode
-  "question": bypass, writing tools off, and `server/readOnlyBash.ts` as a fail-closed PreToolUse
-  hook on Bash (subagents' too); on N, agy's plan mode. `canFollowUp` compares the mode.
+  "question": an ordinary run (on N too) told by `QUESTION_RULE` to put back whatever it changes;
+  nothing enforces it. `canFollowUp` compares the mode.
 
 Page:
 
