@@ -54,6 +54,9 @@ export async function checkModels(opened = false): Promise<Record<HostName, Host
     const m = got[i];
     // A failed token-limits read (limitsError) leaves every Tokens cell empty, which would look like a change.
     if (m instanceof Error || m.version === "?" || m.limitsError) return;
+    // With no network yet (the laptop just woke) the CLI lists only its built-in aliases (opus, sonnet...),
+    // none of the older models by id, which would look like those were removed (win, 2026-12-31).
+    if (!m.rows.some((row) => !row.agy && row.model.startsWith("claude-"))) return;
     // A failed agy list keeps the agy rows last seen, so a host where agy is signed out, or fails once, is no change.
     const agyBefore = m.agyError && s.latest[host] ? (JSON.parse(s.latest[host]!) as [string, ModelRow[]])[1].filter((row) => row.agy) : [];
     s.latest[host] = JSON.stringify([m.version, [...m.rows, ...agyBefore]]);
