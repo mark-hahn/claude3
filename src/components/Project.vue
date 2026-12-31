@@ -79,17 +79,21 @@ const selected = computed(() => {
   return sessions.find((session) => session.id === selectedId.value) ?? null;
 });
 // claude2's search, the third list beside the active and trash ones, on while searchText is
-// non-empty. Enter in the box starts it; the X, an empty Enter, a card's R, "+", Clean or Trash ends
-// it. A card click steps through the hits instead, so it never ends it.
+// non-empty. Enter in the box starts it, Ctrl-Enter on the open session alone; the X, an empty
+// Enter, a card's R, "+", Clean or Trash ends it. A card click steps through the hits instead, so
+// it never ends it.
 const searchBox = ref("");
 const searchText = ref("");
-const nameMatches = (session: ClaudeSession): boolean => (session.name || "").toLowerCase().includes(searchText.value.toLowerCase());
+// The one session a Ctrl-Enter search covers, "" for all of them.
+const searchOnly = ref("");
+const inSearch = (session: ClaudeSession): boolean => !!searchText.value && (!searchOnly.value || session.id === searchOnly.value);
+const nameMatches = (session: ClaudeSession): boolean => inSearch(session) && (session.name || "").toLowerCase().includes(searchText.value.toLowerCase());
 // The name is deliberately not counted: a name-only match shows the card with no tally.
 const hitCounts = computed(() => {
   void version.value;
   const needle = searchText.value.toLowerCase();
   const tally = new Map<string, number>();
-  if (needle) for (const session of sessions) tally.set(session.id, matchCount(session.turns, needle));
+  for (const session of sessions) if (inSearch(session)) tally.set(session.id, matchCount(session.turns, needle));
   return tally;
 });
 const matches = (session: ClaudeSession): boolean => !!hitCounts.value.get(session.id) || nameMatches(session);
@@ -241,8 +245,9 @@ function toggleTrash(): void {
   showTrash.value = !showTrash.value;
 }
 
-// A search covers every session, so it replaces the trash list too, and lands on its first card.
-function setSearch(text: string): void {
+// A search covers every session (only: just the open one), so it replaces the trash list too, and lands on its first card.
+function setSearch(text: string, only: boolean): void {
+  searchOnly.value = only ? selectedId.value : "";
   searchText.value = text;
   if (!text) return;
   showTrash.value = false;
@@ -413,8 +418,9 @@ function clickCard(session: ClaudeSession, event: MouseEvent): void {
     toTop = session.trashed || byCreated.value ? "" : session.id;
     void post(props.tab, "touch", { sessionId: session.id }).catch((error) => ((toTop = ""), report(error)));
   }
-  // The open card moves on from its pane's current hit; any other card starts at its first.
-  if (searchText.value && !renamed) {
+  // The open card moves on from its pane's current hit; any other card starts at its first. A running
+  // card outside a Ctrl-Enter search just opens.
+  if (inSearch(session) && !renamed) {
     void stepSearch(session.id, session.id !== selectedId.value);
     void focusPrompt();
     return;
@@ -578,7 +584,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div class="row">
-          <input v-model="searchBox" class="tabs-input" :class="{ searching: searchText }" type="text" placeholder="Search" aria-label="Search sessions" data-help="sidebar search box" data-mode="sidebar search box" spellcheck="false" @keydown.enter.prevent="setSearch(searchBox.trim())" />
+          <input v-model="searchBox" class="tabs-input" :class="{ searching: searchText }" type="text" placeholder="Search" aria-label="Search sessions" data-help="sidebar search box" data-mode="sidebar search box" spellcheck="false" @keydown.enter.prevent="setSearch(searchBox.trim(), $event.ctrlKey)" />
           <button class="search-clear" data-help="search clear button" aria-label="Clear search" @click="closeSearch">&#x2715;</button>
         </div>
         <div v-if="!connected" class="offline">No answer from the {{ tab.host }} backend at {{ HOSTS[tab.host].url }}. Retrying.</div>
@@ -614,7 +620,7 @@ onBeforeUnmount(() => {
             @keydown.esc.prevent="finishRename(session, false)"
             @blur="finishRename(session, true)"
           />
-          <span v-else class="card-name" :class="{ 'search-hit': searchText && nameMatches(session) }">{{ cardTitle(session) }}</span>
+          <span v-else class="card-name" :class="{ 'search-hit': nameMatches(session) }">{{ cardTitle(session) }}</span>
           <span class="card-meta">{{ timeLabel(cardTime(session)) }}</span>
           <span v-if="session.fromProject" class="card-from">From {{ session.fromProject }} project.</span>
           <span v-if="hitCounts.get(session.id)" class="card-hits">{{ hitCounts.get(session.id) }} {{ hitCounts.get(session.id) === 1 ? "match" : "matches" }}</span>
@@ -631,7 +637,7 @@ onBeforeUnmount(() => {
       </div>
     </aside>
     <div class="divider" data-help="sidebar divider" @pointerdown="dragDivider"></div>
-    <Pane ref="pane" :tab="tab" :active="active" :session="selected" :status="selected ? statuses[selected.id] ?? null : null" :version="version" :ceilings="ceilings" :search="searchText" @started="select" @deploy-due="(due) => (deployDue = due)" @open-path="openWritten" @review="(hash, subject) => gitPopup?.openCommit(hash, subject)" />
+    <Pane ref="pane" :tab="tab" :active="active" :session="selected" :status="selected ? statuses[selected.id] ?? null : null" :version="version" :ceilings="ceilings" :search="selected && inSearch(selected) ? searchText : ''" @started="select" @deploy-due="(due) => (deployDue = due)" @open-path="openWritten" @review="(hash, subject) => gitPopup?.openCommit(hash, subject)" />
     <div v-if="side" class="divider side-divider" data-help="side divider" @pointerdown="dragSideDivider"></div>
     <Snips v-if="snipsOpened" own :shown="snipsShown" :tab="tab" :add-to-prompt="(text) => pane?.appendPrompt(text) ?? false" @close="emit('closeSide')" />
     <Snips v-if="globalSnipsOpened" :shown="globalSnipsShown" :tab="tab" :add-to-prompt="(text) => pane?.appendPrompt(text) ?? false" @close="emit('closeSide')" />

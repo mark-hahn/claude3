@@ -166,6 +166,7 @@ Close: close the dialog.
 
 @sidebar search box
 Enter: search every session, trashed ones too, and open the first match; the pane steps through its hits.
+Ctrl-Enter: search only the open session; the list shows just its card.
 Enter with the box empty: end the search.
 A click on a card steps to its next hit.
 
