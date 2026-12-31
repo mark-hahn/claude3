@@ -350,8 +350,7 @@ export class QuotaService {
     this.probeInFlight = new Promise<void>((resolve, reject) => {
       const child = spawn("claude", ["-p", "quota", "--model", "sonnet", "--max-turns", "1", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", ""], {
         cwd: this.cwd,
-        // Token-refresh probe only: keep TokenEconomizer hooks off so it logs no phantom session.
-        env: { ...childEnv(), TE_DISABLE: "1" },
+        env: childEnv(),
         stdio: ["ignore", "pipe", "pipe"],
       });
       noteCliStart("quota probe", child, this.cwd);

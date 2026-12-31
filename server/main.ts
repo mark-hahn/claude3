@@ -48,7 +48,6 @@
 //        quota { force } -> { readAt, rows, state, apiCosts } (the Quotas pane; force is its Update)
 //        quotaSync { readAt, error } -> { payload } (null when the pane already shows the newest)
 //        speechmatics { month, rescan } -> { payload } (the tv project's Speechmatics spend)
-//        tokenEconomizer { month } -> { payload: TokenEconomizerSummary } (this host's ~/.tokeneconomizer monthly stats and learned state)
 //        models {} -> { payload: ModelList + contextTokens, limitsError, agy: { rows, error } } (the CLI's model list asked fresh, and agy's)
 //        updateCli {} -> {} (this host's `claude update` and `agy update`, the Models pane's Update; answers when both are done, a failure having gone out as cliUpdateFailed)
 //        defaultModel { model } -> {} (the Models pane's Default Model, as TURN_MODELS: what a new session starts on, kept in ~/.claude3/default-model)
@@ -78,7 +77,6 @@ import { cancelLogin, loginResult, sendLoginCode, startLogin } from "./login.ts"
 import { checkCosts, QuotaService, speechmaticsCost, type QuotaState } from "./quota.ts";
 import { changedFiles, FROZEN_LINE, stampProblem, stampTime } from "./stamp.ts";
 import { GIT_BASH, termClear, termClose, termRead, termResize, termSend } from "./term.ts";
-import { readTokenEconomizer } from "./tokenEconomizer.ts";
 
 const hostName = process.argv[2] as HostName;
 const host = HOSTS[hostName];
@@ -947,9 +945,6 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
   }
   if (name === "speechmatics") {
     return { payload: await speechmaticsCost(String(body.month ?? ""), body.rescan === true, log) };
-  }
-  if (name === "tokenEconomizer") {
-    return { payload: readTokenEconomizer(String(body.month ?? ""), undefined, undefined, { measureEnv: childEnv() }) };
   }
   if (name === "login") {
     return { url: await startLogin(DATA_DIR, () => setAuthNeeded(false), log) };

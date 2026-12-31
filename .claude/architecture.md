@@ -28,8 +28,7 @@ What each control does is in `src/tip-text.txt`, not here.
   `agy acp` (JSON-RPC on stdio), a process per turn; also agy's model list, usage and `handoff`.
 - Other server files: `files.ts` (Files actions, `POST /upload`), `logs.ts` (Tail),
   `term.ts` (Term ptys), `gitGraph.ts` (log graph, commit files, reword), `login.ts`
-  (Re-Auth), `capture.ts` (screen shot), `quota.ts`, `tokenEconomizer.ts` (`~/.tokeneconomizer`
-  summary), `stamp.ts` (deploy stamps), `contextStats.ts` (`ctx`, unused by page).
+  (Re-Auth), `capture.ts` (screen shot), `quota.ts`, `stamp.ts` (deploy stamps), `contextStats.ts` (`ctx`, unused by page).
 - `src/App.vue`: the tab strip, the list of every project, and the right column's toggles (Files,
   Log, Term, Snips, Keys, Settings: one column, its state per tab in `sides[id]`).
 - `src/components/Project.vue`: one tab: its events, session list, sidebar, dividers, and the
