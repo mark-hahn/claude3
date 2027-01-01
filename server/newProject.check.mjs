@@ -6,7 +6,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nameProblem, NO_SCAFFOLD, SCAFFOLDS, scaffoldHosts } from "../shared/newProject.ts";
-import { newFolder, propose } from "./newProject.ts";
+import { isSetup } from "../shared/types.ts";
+import { newFolder, propose, setupPrompt } from "./newProject.ts";
 
 for (const name of ["tv", "ham-srvr", "hvac2", "a.b_c"]) assert.equal(nameProblem(name), "", name);
 for (const name of ["", "Foo", "2do", "a b", "../x", "a/b", "-x", ".x", "x.", "x-", "$(id)", "a\nb"]) assert.ok(nameProblem(name), JSON.stringify(name));
@@ -24,6 +25,11 @@ const answer = { description: "Splits a\n bill. ", host: "wsl", scaffold: "vue-t
 assert.equal((await propose(async () => answer, "tipjar", "splits a bil")).description, "Splits a bill.");
 await assert.rejects(propose(async () => ({ ...answer, scaffold: "csharp" }), "tipjar", "x"), /csharp on wsl/);
 await assert.rejects(propose(async () => answer, "tipjar", " \n"), /needs a description/);
+
+// The setup prompt of a new project is known for one, whatever follows; another session's isn't.
+assert.ok(isSetup({ turns: [{ prompt: setupPrompt("android-java", "Shows\n notes.") }] }));
+assert.match(setupPrompt("android-java", "Shows\n notes."), /plain Java.*going to be: Shows notes\./);
+assert.ok(!isSetup({ turns: [{ prompt: "hi" }] }) && !isSetup({ turns: [] }) && !isSetup(null));
 
 const apps = mkdtempSync(join(tmpdir(), "new-project-"));
 try {

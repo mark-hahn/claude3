@@ -21,7 +21,7 @@ export interface Tab {
   // The root on show: -1 is the project folder, absent is the last in the list.
   rootIdx?: number;
   // Whether ./run is set up for the Run button (the deployable skill). Absent: the page asks before
-  // a prompt; "started": Claude was set to it, the page asks to check; "done": the check passed;
+  // a prompt; "started": Claude was set to it, the page asks once it is through and the check still fails; "done": the check passed;
   // "none": nothing to deploy. Either of the last two and the page stops asking.
   deploySetup?: "started" | "done" | "none";
 }

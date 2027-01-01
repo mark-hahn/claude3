@@ -8,7 +8,8 @@ import * as path from "path";
 import { fileURLToPath } from "url";
 import { stripVTControlCharacters } from "util";
 import { HOSTS, type HostName } from "../shared/config.ts";
-import { DESCRIPTION_MAX, GITHUB_OWNER, nameProblem, NO_SCAFFOLD, oneLine, SCAFFOLDS, scaffoldHosts, type Proposal, type Visibility } from "../shared/newProject.ts";
+import { DEPLOY_SETUPS, DESCRIPTION_MAX, GITHUB_OWNER, nameProblem, NO_SCAFFOLD, oneLine, SCAFFOLDS, scaffoldHosts, type Proposal, type Visibility } from "../shared/newProject.ts";
+import { SETUP_PROMPT } from "../shared/types.ts";
 import { GIT_BASH } from "./term.ts";
 
 // Under the five minutes a browser waits for an answer.
@@ -21,7 +22,8 @@ function run(command: string, args: string[], cwd: string): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(command, args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, windowsHide: true, maxBuffer: 20_000_000 }, (error, stdout, stderr) => {
       if (!error) return resolve(stdout);
-      const output = stripVTControlCharacters(`${stdout}\n${stderr}`).trim().slice(-3000) || error.message;
+      // npm's warnings can run to pages and bury the reason.
+      const output = stripVTControlCharacters(`${stdout}\n${stderr}`).replace(/^npm (warn|notice).*\n?/gim, "").trim().slice(-3000) || error.message;
       reject(new Error(error.code === TIMED_OUT ? `Stopped after ${LIMIT_S / 60} minutes.\n${output}` : output));
     }).stdin?.end(); // no answers for a generator that asks
   });
@@ -46,6 +48,12 @@ export async function newFolder(hostName: HostName, appsFolder: string, name: st
   return folder;
 }
 
+// The prompt that sets up a new project's deploy, which has only the description to go on.
+export function setupPrompt(scaffold: string, description: string): string {
+  const holds = scaffold === NO_SCAFFOLD ? "an empty git repo" : `what its scaffold made (${SCAFFOLDS.flatMap(({ items }) => items).find((item) => item.id === scaffold)?.label ?? scaffold})`;
+  return `${SETUP_PROMPT}\n\nThe project is new and holds only ${holds}. What it is going to be: ${oneLine(description)}\n\nSet up the deploy for what is there now. Don't start on the app itself.`;
+}
+
 // create makes the repo, empty, with that description; without it, an error when GitHub already has one of that name.
 export async function githubRepo(name: string, create?: { visibility: Visibility; description: string }): Promise<void> {
   const problem = nameProblem(name);
@@ -65,7 +73,7 @@ export async function githubRepo(name: string, create?: { visibility: Visibility
 
 // What Claude is told to choose from. The hosts as the user's projects use them, and the scaffolds with
 // the hosts that can make each.
-const PROPOSE_SYSTEM = `You set up new software projects for one developer. From a project's name and description you choose the computer it is developed on, the scaffold it starts from and whether its GitHub repo is private, and you correct its description. The developer reviews every choice before anything is made.
+const PROPOSE_SYSTEM = `You set up new software projects for one developer. From a project's name and description you choose the computer it is developed on, the scaffold it starts from, whether its GitHub repo is private and when its deploy is set up, and you correct its description. The developer reviews every choice before anything is made.
 
 Hosts:
 - wsl: Linux (WSL) on the developer's Windows laptop. The normal choice. Web pages, Node servers, Alexa skills, browser and VS Code extensions, and Android apps (it has the Android SDK and reaches the phones). A project whose server part will run on hahnca.com still belongs here: its deploy copies that part over.
@@ -79,6 +87,7 @@ ${SCAFFOLDS.flatMap(({ items }) => items).map((item) => `- ${item.id}: ${item.la
 Choosing:
 - Unless the description says otherwise, the developer uses Vue with TypeScript for pages, Node for servers and plain Java for Android and Android TV apps. Take the simplest scaffold that covers what is described, and server-web only when it needs both a page and a server.
 - private, unless the description says others are to get or use the code.
+- deploy is when Claude writes the project's ./run, the script behind a Run button that builds it and puts it where it is used: starts its dev server, copies it to a server, installs it on phones, publishes a skill. "now" when the scaffold makes something that can be run or installed. "later" when the project will need it but starts out as an empty folder. "never" only when there will be nothing to run or install, such as notes or documents.
 
 Answer:
 - description: the developer's own, with spelling, grammar and wording put right, in at most 2 short plain sentences and ${DESCRIPTION_MAX - 50} characters. Keep the meaning and add no features, technology or claims that aren't in it. It becomes the GitHub repo's description.
@@ -89,13 +98,14 @@ const text = { type: "string" };
 const PROPOSE_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["description", "host", "scaffold", "visibility", "why", "note"],
+  required: ["description", "host", "scaffold", "visibility", "deploy", "why", "note"],
   properties: {
     description: text,
     host: { enum: Object.keys(HOSTS) },
     scaffold: { enum: [NO_SCAFFOLD, ...SCAFFOLDS.flatMap(({ items }) => items.map((item) => item.id))] },
     visibility: { enum: ["private", "public"] },
-    why: { type: "object", additionalProperties: false, required: ["host", "scaffold", "visibility"], properties: { host: text, scaffold: text, visibility: text } },
+    deploy: { enum: Object.keys(DEPLOY_SETUPS) },
+    why: { type: "object", additionalProperties: false, required: ["host", "scaffold", "visibility", "deploy"], properties: { host: text, scaffold: text, visibility: text, deploy: text } },
     note: text,
   },
 };

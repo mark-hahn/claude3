@@ -5,7 +5,7 @@
 // the event stream, so the dialog always shows what the backend really did.
 import { computed, ref } from "vue";
 import { HOSTS, type HostName, type Tab } from "../../shared/config.ts";
-import { DESCRIPTION_MAX, GITHUB_OWNER, nameProblem, NO_SCAFFOLD, oneLine, SCAFFOLDS, scaffoldHosts, type Proposal, type Scaffold, type Visibility } from "../../shared/newProject.ts";
+import { DEPLOY_SETUPS, DESCRIPTION_MAX, GITHUB_OWNER, nameProblem, NO_SCAFFOLD, oneLine, SCAFFOLDS, scaffoldHosts, type DeploySetup, type Proposal, type Scaffold, type Visibility } from "../../shared/newProject.ts";
 import { post, postHost } from "../api.ts";
 import { say } from "../say.ts";
 import { folderName, sameName, withSeparator } from "../tabList.ts";
@@ -136,7 +136,7 @@ async function create(): Promise<void> {
 }
 
 // Create with no path: a project from nothing. Its dialog takes a description and has Claude (AI) choose the
-// host, scaffold and visibility from it and put the description right; each choice starts out empty and can
+// host, scaffold, visibility and deploy setup from it and put the description right; each choice starts out empty and can
 // be changed or made by hand, and nothing is made before Create. The folder goes in the host's apps folder.
 // Claude and the GitHub repo are wsl's to ask and make (srv has no gh), the repo last, so a scaffold that
 // fails leaves none behind; the first call only makes sure its name is free.
@@ -148,14 +148,15 @@ const ownText = ref("");
 const newHost = ref<HostName | "">("");
 const scaffold = ref("");
 const visibility = ref<Visibility | "">("");
+const deploy = ref<DeploySetup | "">("");
 // Claude's reason for each choice, gone once the user changes that choice, and its note on what else matters.
-const why = ref({ host: "", scaffold: "", visibility: "" });
+const why = ref({ host: "", scaffold: "", visibility: "", deploy: "" });
 const note = ref("");
 const newError = ref("");
 const asking = ref(false);
 const newFolder = computed(() => (newHost.value ? withSeparator(HOSTS[newHost.value].appsFolder) + newName.value : ""));
 const excess = computed(() => Math.max(0, oneLine(description.value).length - DESCRIPTION_MAX));
-const canMake = computed(() => !!description.value.trim() && !excess.value && !!newHost.value && !!scaffold.value && !!visibility.value && !asking.value && !creating.value);
+const canMake = computed(() => !!description.value.trim() && !excess.value && !!newHost.value && !!scaffold.value && !!visibility.value && !!deploy.value && !asking.value && !creating.value);
 const scaffoldLabel = (item: Scaffold): string => (item.hosts ? `${item.label} - ${item.hosts.join(" or ")} only` : item.label);
 
 // The same name again (closed by mistake) finds the dialog as it was left.
@@ -163,8 +164,8 @@ function openNew(label: string): void {
   if (newName.value !== label) {
     newName.value = label;
     description.value = ownText.value = note.value = "";
-    newHost.value = scaffold.value = visibility.value = "";
-    why.value = { host: "", scaffold: "", visibility: "" };
+    newHost.value = scaffold.value = visibility.value = deploy.value = "";
+    why.value = { host: "", scaffold: "", visibility: "", deploy: "" };
   }
   newError.value = "";
   newDialog.value!.showModal();
@@ -190,6 +191,7 @@ async function askClaude(): Promise<void> {
     newHost.value = proposal.host;
     scaffold.value = proposal.scaffold;
     visibility.value = proposal.visibility;
+    deploy.value = proposal.deploy;
     why.value = proposal.why;
     note.value = proposal.note;
   } catch (problem) {
@@ -225,7 +227,7 @@ async function createNew(): Promise<void> {
   creating.value = true;
   try {
     await postHost("wsl", "githubRepo", { name: label });
-    const { path: folder } = await postHost<{ path: string }>(onHost, "newProject", { label, scaffold: scaffold.value });
+    const { path: folder } = await postHost<{ path: string }>(onHost, "newProject", { label, scaffold: scaffold.value, deploy: deploy.value, description: repo.description });
     emit("show", onHost, folder);
     clearPath();
     await postHost("wsl", "githubRepo", { name: label, create: repo }).catch((problem) => {
@@ -430,6 +432,12 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
         <option>public</option>
       </select>
       <span v-if="why.visibility" class="new-why">{{ why.visibility }}</span>
+      <span>Deploy setup (run)</span>
+      <select v-model="deploy" aria-label="Deploy setup (run)" :disabled="asking || creating" data-help="new project deploy setup" @change="why.deploy = ''">
+        <option value="" disabled hidden>not chosen</option>
+        <option v-for="(text, when) in DEPLOY_SETUPS" :key="when" :value="when">{{ text }}</option>
+      </select>
+      <span v-if="why.deploy" class="new-why">{{ why.deploy }}</span>
     </div>
     <div v-if="note" class="new-note">{{ note }}</div>
     <div>Creates <template v-if="newFolder">{{ newHost }}:{{ newFolder }} and </template>github.com/{{ GITHUB_OWNER }}/{{ newName }}</div>

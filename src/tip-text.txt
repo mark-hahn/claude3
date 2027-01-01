@@ -96,7 +96,7 @@ With no path: the name is also the new folder's and the GitHub repo's, so only l
 
 @Tabs Create button
 Click: with a path, make that folder a project and show its tab behind the dialog.
-With no path: a dialog for a project from nothing. You describe it, Claude proposes the host, scaffold and GitHub visibility, and nothing is made until you press Create there.
+With no path: a dialog for a project from nothing. You describe it, Claude proposes the host, scaffold, GitHub visibility and deploy setup, and nothing is made until you press Create there.
 
 @new project scaffold
 Pick what the new folder starts with: the files of a template or generator, or none for an empty folder. Packages aren't installed.
@@ -110,13 +110,18 @@ What the project is, in your own words. Required; it becomes the GitHub repo's d
 Ctrl-Enter: as AI.
 
 @new project AI button
-Click: Opus corrects the description's spelling and wording in the box, and picks the host, scaffold and GitHub visibility, with a reason under each. It makes nothing. Click again after changing the description for new choices.
+Click: Opus corrects the description's spelling and wording in the box, and picks the host, scaffold, GitHub visibility and deploy setup, with a reason under each. It makes nothing. Click again after changing the description for new choices.
 
 @new project Undo button
 Click: your own description back in place of Claude's. The choices stay.
 
 @new project host
 Pick the host whose apps folder the project goes in. A scaffold that host can't make is cleared.
+
+@new project deploy setup
+Pick when the project's ./run (the Run button's script) is written.
+now: Claude writes it in a session of its own, started as soon as the project is made. You can send prompts meanwhile.
+later: claude3 asks at your first prompt, once the folder has files. never: it doesn't ask.
 
 @new project visibility
 Pick who can see the GitHub repo: private is only you, public is everyone.
@@ -334,6 +339,7 @@ Continue: send anyway (the Enter key).
 Cancel: don't send; the prompt stays in the box.
 
 @deploy setup
+Asked before a prompt or a Run while ./run isn't ready, but not before a prompt while Claude is setting it up.
 Set up: a new session that writes the project's ./run with the deployable skill.
 Check: check the scripts again.
 Not needed: never ask again for this project, and send.

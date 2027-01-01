@@ -10,8 +10,8 @@
 //        freePath { folder, name } -> { path } | clipCopy { host, path } | clipPaste { host, folder } | fileInfo { path } -> { kind, size, times, ... } (the Files pane, server/files.ts)
 //        findPath { path, base } -> { found: { path, dir } | null } (a file path clicked in a box: is it on this host)
 //        setRoots { roots, rootIdx } -> {} (the Files tree's list of roots and the one on show)
-//        createProject { label, path } -> { path } | newProject { label, scaffold } -> { path } (from nothing: a folder of that name in the host's apps folder, scaffolded, a git repo with nothing committed; then as createProject)
-//        proposeProject { name, description } -> Proposal (Opus's host, scaffold, visibility and corrected description for a new project, which the user approves)
+//        createProject { label, path } -> { path } | newProject { label, scaffold, deploy, description } -> { path } (from nothing: a folder of that name in the host's apps folder, scaffolded, a git repo with nothing committed; then as createProject. deploy "now" starts a session that sets its deploy up, "never" is deploySetup's "none", "later" leaves it to be asked)
+//        proposeProject { name, description } -> Proposal (Opus's host, scaffold, visibility, deploy and corrected description for a new project, which the user approves)
 //        githubRepo { name, create?: { visibility, description } } -> {} (create: makes the repo mark-hahn/<name>; without it, an error when there is one; laptop backends only, srv has no gh)
 //        renameProject { label } -> {} | openProject { open } -> {}
 //        deleteProject -> {} (the project, its sessions and what they keep on disk; never its folder)
@@ -30,7 +30,7 @@
 //        runResult -> { done, code, output, id } (the last ./run's output so far and, when it's over, its exit code; id says whose run it is)
 //        deployNeeded -> { script, files } (project files changed or deleted since .deployed; see deployNeeded)
 //        deploySetup { state } -> {} (the project's deploySetup: "started" or "none")
-//        deployCheck -> { problems, empty } (./run and ./deploy against the deployable skill; none sets deploySetup "done"; empty: the folder has nothing but dot entries)
+//        deployCheck -> { problems, empty, settingUp } (./run and ./deploy against the deployable skill; none sets deploySetup "done"; empty: the folder has nothing but dot entries; settingUp: the session setting it up is still running, and nothing is set)
 //        lastCommit -> { at, subject } (HEAD's commit time in ms, 0 with no commits, and its subject)
 //        clean -> {} (every session to the trash) | git { log? } -> { files: [{ x, y, path, full? }], log?: { hash, subject, messages } } (git status; log, sent while the popup is open: the branch's newest commit and its last 100 messages, and each file's full path)
 //        gitHead { path, rev?, same? } -> { text, same? } (a file's text in the last commit, or in rev, a commit hash maybe with ^; path from the repo's top: "" when not in it, null when not text or too big; same, when asked: the file on disk is as rev has it)
@@ -69,7 +69,7 @@ import * as os from "os";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import { FIRST_TABS, HOSTS, ORIGINS, STATS_URL, type HostName, type Tab } from "../shared/config.ts";
-import { ANSWER_MARK, AUTH_FAILED, autoModel, awaitingPlan, CLI_MISSING, defaultContextWindow, fableSide, fableSwitch, fileNote, imageNote, isGemini, modelChoice, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type QuotaUse, type RunningStatus, type ServerEvent, type StreamEvent, type TurnModel } from "../shared/types.ts";
+import { ANSWER_MARK, AUTH_FAILED, autoModel, awaitingPlan, CLI_MISSING, defaultContextWindow, fableSide, fableSwitch, fileNote, imageNote, isGemini, isSetup, modelChoice, PLAN_APPROVED, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type ModelList, type ModelMap, type PonySkip, type QuotaUse, type RunningStatus, type ServerEvent, type StreamEvent, type TurnModel } from "../shared/types.ts";
 import { agyEnv, agyModels, AgyRunner, AgyUnavailable, agyUsage, handoff } from "./agy.ts";
 import { captureScreen, PNG_DATA_URI } from "./capture.ts";
 import { childEnv, ClaudeCliRunner, copySessionTranscript, modeNote, pruneCliDebug, setCliLog, swapSessionTranscripts, transcriptPath, truncateSessionTranscript, type RunLimits } from "./claudeCli.ts";
@@ -77,7 +77,7 @@ import { contextTable } from "./contextStats.ts";
 import { fileActions, upload } from "./files.ts";
 import { commitFiles, GRAPH_ARGS, headText, layoutGraph, MESSAGE_ARGS, parseMessages, rewordHead, webUrl } from "./gitGraph.ts";
 import { cancelLogin, loginResult, sendLoginCode, startLogin } from "./login.ts";
-import { githubRepo, newFolder, propose } from "./newProject.ts";
+import { githubRepo, newFolder, propose, setupPrompt } from "./newProject.ts";
 import { checkCosts, QuotaService, speechmaticsCost, type QuotaState } from "./quota.ts";
 import { changedFiles, FROZEN_LINE, stampProblem, stampTime } from "./stamp.ts";
 import { GIT_BASH, termClear, termClose, termRead, termResize, termSend } from "./term.ts";
@@ -191,7 +191,7 @@ async function folders(wanted: string, files: boolean): Promise<{ path: string; 
 }
 
 // Two projects on one sessions file would overwrite each other, so a folder can only be one project.
-async function createProject(label: string, wanted: string): Promise<object> {
+async function createProject(label: string, wanted: string, deploySetup?: Tab["deploySetup"]): Promise<Project> {
   const real = await realFolder(wanted);
   if (!label || !real) {
     throw new Error(label ? `${wanted} is not a folder on ${hostName}.` : "A project needs a name.");
@@ -200,10 +200,10 @@ async function createProject(label: string, wanted: string): Promise<object> {
   if (taken) {
     throw new Error(`${taken.tab.label} already uses ${taken.tab.path}.`);
   }
-  const project = addProject({ id: randomUUID(), label, host: hostName, path: real, open: true });
+  const project = addProject({ id: randomUUID(), label, host: hostName, path: real, open: true, ...(deploySetup && { deploySetup }) });
   saveTabs();
   send(project, { type: "state", sessions: project.sessions, statuses: statuses(project) });
-  return { path: real };
+  return project;
 }
 
 // A turn going, or a CLI process still alive (a restart of this backend would kill it).
@@ -881,11 +881,13 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
     return { projects: [...projects.values()].filter(hasRun).map((project) => ({ label: project.tab.label, path: project.tab.path })) };
   }
   if (name === "createProject") {
-    return await createProject(String(body.label ?? "").trim(), String(body.path ?? ""));
+    return { path: (await createProject(String(body.label ?? "").trim(), String(body.path ?? ""))).tab.path };
   }
   if (name === "newProject") {
-    const label = String(body.label ?? "").trim();
-    return await createProject(label, await newFolder(hostName, host.appsFolder, label, String(body.scaffold ?? "")));
+    const [label, scaffold] = [String(body.label ?? "").trim(), String(body.scaffold ?? "")];
+    const project = await createProject(label, await newFolder(hostName, host.appsFolder, label, scaffold), body.deploy === "now" ? "started" : body.deploy === "never" ? "none" : undefined);
+    if (body.deploy === "now") await submitPrompt(project, { prompt: setupPrompt(scaffold, String(body.description ?? "")) });
+    return { path: project.tab.path };
   }
   if (name === "proposeProject") {
     return await propose((system, prompt, schema) => runner.askJson(system, prompt, schema, DATA_DIR, "new project"), String(body.name ?? ""), String(body.description ?? ""));
@@ -1461,8 +1463,10 @@ async function deployNeeded(project: Project): Promise<{ script: string; files: 
 // without running either. No problems marks the project's deploySetup "done", so the page stops
 // asking before prompts; it still checks before each ./run, and a done project that fails then is
 // asked about again. It can't tell whether a deploy skips what is unchanged; the first Runs show that.
-async function deployCheck(project: Project): Promise<{ problems: string[]; empty: boolean }> {
+async function deployCheck(project: Project): Promise<{ problems: string[]; empty: boolean; settingUp: boolean }> {
   const cwd = project.tab.path;
+  // Scripts that pass while Claude is still writing them don't count as done yet.
+  const settingUp = project.sessions.some((session) => isSetup(session) && (runs.has(session.id) || !!turnStatus(session.id)?.active));
   const problems: string[] = [];
   const texts: string[] = [];
   let run: string | undefined;
@@ -1492,7 +1496,7 @@ async function deployCheck(project: Project): Promise<{ problems: string[]; empt
   else if (run.includes("nothing to deploy yet")) problems.push("./run is still the stub that deploys nothing. Once the project has code, ask Claude to finish it with the deployable skill.");
   // How one of them writes the stamp: its paths, one per line (stampProblem).
   else if (stamped) problems.push(stamped);
-  if (!problems.length && project.tab.deploySetup !== "done") {
+  if (!problems.length && !settingUp && project.tab.deploySetup !== "done") {
     project.tab.deploySetup = "done";
     saveTabs();
   } else if (problems.length && project.tab.deploySetup === "done") {
@@ -1501,7 +1505,7 @@ async function deployCheck(project: Project): Promise<{ problems: string[]; empt
     saveTabs();
   }
   // An empty folder (dot entries aside) has nothing to set up yet: the page sends its prompt unasked.
-  return { problems, empty: fs.readdirSync(cwd).every((name) => name.startsWith(".")) };
+  return { problems, empty: fs.readdirSync(cwd).every((name) => name.startsWith(".")), settingUp };
 }
 
 // The Git popup's "Describe changes": everything a commit would take (the diff against HEAD, plus

@@ -23,7 +23,8 @@ export const SCAFFOLDS: { group: string; items: Scaffold[] }[] = [
     { id: "nuxt", label: "Nuxt (Vue)" },
     { id: "svelte", label: "SvelteKit" },
     { id: "astro", label: "Astro" },
-    { id: "angular", label: "Angular" },
+    // Its generator refuses win's Node, 22.12: it wants 22.22.3 or newer.
+    { id: "angular", label: "Angular", hosts: ["wsl", "srv"] },
   ] },
   { group: "Server", items: [
     { id: "node", label: "Node, JavaScript (npm init)" },
@@ -59,6 +60,9 @@ export function scaffoldHosts(id: string): HostName[] {
 }
 
 export type Visibility = "private" | "public";
+// When the project's ./run is set up: by Claude as soon as it is made, when a prompt asks for it, or never.
+export const DEPLOY_SETUPS = { now: "now: Claude writes ./run", later: "later: ask me at a prompt", never: "never: nothing to deploy" };
+export type DeploySetup = keyof typeof DEPLOY_SETUPS;
 
 // Claude's proposal for a new project (the dialog's AI button): every choice, why it made each, the
 // description put right, and a note when something else needs knowing.
@@ -67,7 +71,8 @@ export interface Proposal {
   host: HostName;
   scaffold: string;
   visibility: Visibility;
-  why: { host: string; scaffold: string; visibility: string };
+  deploy: DeploySetup;
+  why: { host: string; scaffold: string; visibility: string; deploy: string };
   note: string;
 }
 

@@ -96,5 +96,6 @@ these rules for other projects: change it with them.
   count: it may have put an edit on some hosts that was undone since. A deploy that failed in a
   terminal isn't known, so an edit undone after one is missed.
 - `Tab.deploySetup` (in `projects.json`): unset asks `deployCheck` before a prompt or a Run
-  (a prompt in a folder with nothing but dot entries goes unasked);
+  (a prompt in a folder with nothing but dot entries goes unasked); "started" asks it too, but lets
+  prompts by while the setup session (`isSetup`) runs, and passing then doesn't make it "done";
   "done" is checked again before each `./run` and dropped when it no longer passes.

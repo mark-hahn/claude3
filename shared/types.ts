@@ -243,6 +243,10 @@ export function turnModelCode(turn: Pick<ClaudeTurn, "model" | "modelId" | "effo
 
 // What Enter on an empty prompt sends to approve a plan, and the line under a plan that waits for it.
 export const PLAN_APPROVED = "The plan is approved. Implement it.";
+// The first prompt of a session that sets a project's deploy up (the Run button's ./run), and whether a session is
+// one. A new project's goes on to say what the project is.
+export const SETUP_PROMPT = "Set up deploy for claude3's Run button: use the deployable skill (~/.claude/skills/deployable/SKILL.md) on this project.";
+export const isSetup = (session: ClaudeSession | null | undefined): boolean => !!session?.turns[0]?.prompt.startsWith(SETUP_PROMPT);
 export const PLAN_WAIT = "======= Response to this plan is needed =======";
 // A plan waits for an answer while plan mode is still on and the last turn was a plan turn that ended
 // well. Typed text then makes another plan turn, Enter approves, the plan button ends the planning.

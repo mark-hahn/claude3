@@ -7,7 +7,7 @@
 // prompt editor.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import type { HostName, Tab } from "../../shared/config.ts";
-import { autoModel, awaitingPlan, compactLimit, modelChoice, PLAN_APPROVED, PLAN_WAIT, quotaSpend, shortModel, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type RunningStatus } from "../../shared/types.ts";
+import { autoModel, awaitingPlan, compactLimit, isSetup, modelChoice, PLAN_APPROVED, PLAN_WAIT, quotaSpend, SETUP_PROMPT, shortModel, TURN_MODELS, typedPrompt, type AttachedFile, type ClaudeSession, type ClaudeTurn, type RunningStatus } from "../../shared/types.ts";
 import { modelPicks, post, postHost, quotaUse } from "../api.ts";
 import { ask, say } from "../say.ts";
 import { cropRect } from "../cropRect.ts";
@@ -830,42 +830,47 @@ async function awaitRun(id: string): Promise<void> {
   showRun(head, head);
 }
 
+// The backend's deployCheck; one from before settingUp leaves it out.
+interface DeployCheck {
+  problems: string[];
+  empty?: boolean;
+  settingUp?: boolean;
+}
+
 // Before a prompt, until the project's ./run is set up for the Run button (the deployable skill;
-// the flag is the project's deploySetup, kept by its backend). With no flag yet the backend's
+// the flag is the project's deploySetup, kept by its backend). The backend's
 // check runs first, and a project that passes it is marked set up and its prompt goes on with no
 // dialog. Otherwise a dialog asks: Set up sends the skill to a new session and opens it (this
 // prompt goes along into its box, unsent; once "started" the button reads
 // "Set up again", so a second setup is meant); Check checks again and sets the flag when ./run passes. Not
 // needed sets "none" and sends the prompt, as Continue does without touching the flag; Set up,
-// Check and Cancel don't send it. Once Set up has run ("started"), the dialog comes with no check first,
-// except for a prompt to the setup session itself (an answer to its question), which just goes.
+// Check and Cancel don't send it. While the setup session runs ("started") prompts go on unasked, and so does one
+// to that session at any time (an answer to its question); once it is through, the check settles it or the dialog comes.
 // Enter is Cancel, as in the other dialogs before a prompt (Check once "started", which changes nothing):
 // Set up starts a session that writes scripts into the project, so it takes a click.
 // A ./run (the Run button) asks the same, for the same flag; `what` is what goes on or doesn't. It
 // also checks a "done" project again, so a script broken since, or a rule the check has gained, is
 // caught where it matters; the backend drops the flag when that fails.
-const SETUP_PROMPT = "Set up deploy for claude3's Run button: use the deployable skill (~/.claude/skills/deployable/SKILL.md) on this project.";
 async function deploySetupOk(what: "prompt" | "run" = "prompt"): Promise<boolean> {
   const state = props.tab.deploySetup;
   if (state === "none" || (state === "done" && what === "prompt")) return true;
-  if (state === "started" && what === "prompt" && turns()[0]?.prompt === SETUP_PROMPT) return true;
+  if (state === "started" && what === "prompt" && isSetup(props.session)) return true;
   setupStarted.value = state === "started";
   const held = what === "prompt" ? "Your prompt stays unsent, in the prompt box," : "./run doesn't start";
-  let problems: string[] = [];
-  if (!setupStarted.value) {
-    let empty: boolean | undefined;
-    try {
-      ({ problems, empty } = await post<{ problems: string[]; empty?: boolean }>(props.tab, "deployCheck", {}));
-    } catch (error) {
-      // As with the deploy warning, a failed check doesn't hold the prompt up.
-      report(new Error(`Couldn't check whether ${props.tab.label} is set up for the Run button (${what === "prompt" ? "the prompt is sent" : "./run starts"} anyway): ${error instanceof Error ? error.message : String(error)}`));
-      return true;
-    }
-    // An empty folder has nothing to set up yet, so its prompt goes on unasked; a Run is still told there is no ./run.
-    if (!problems.length || (empty && what === "prompt")) return true;
+  let check: DeployCheck;
+  try {
+    check = await post<DeployCheck>(props.tab, "deployCheck", {});
+  } catch (error) {
+    // As with the deploy warning, a failed check doesn't hold the prompt up.
+    report(new Error(`Couldn't check whether ${props.tab.label} is set up for the Run button (${what === "prompt" ? "the prompt is sent" : "./run starts"} anyway): ${error instanceof Error ? error.message : String(error)}`));
+    return true;
   }
+  const { problems, empty, settingUp } = check;
+  // An empty folder has nothing to set up yet, and a setup still running nothing to answer, so a prompt goes on
+  // unasked; a Run is still told there is no ./run, or that it isn't finished.
+  if (what === "prompt" ? !problems.length || empty || settingUp : !problems.length && !settingUp) return true;
   setupText.value = setupStarted.value
-    ? `${props.tab.label}: Claude was asked to set up its deploy for the Run button, in a session of its own.\n\nCheck reads ./run and ./deploy without running them, and stops this question when they pass.\n${held} unless you pick Continue.`
+    ? `${props.tab.label}: Claude ${settingUp ? "is still setting up" : "was asked to set up"} its deploy for the Run button, in a session of its own.${problems.length ? `\n${problems.map((problem) => `- ${problem}`).join("\n")}` : ""}\n\nCheck reads ./run and ./deploy without running them, and stops this question when they pass.\n${held} unless you pick Continue.`
     : `${props.tab.label} isn't set up for claude3's Run button:\n${problems.map((problem) => `- ${problem}`).join("\n")}\n\nSet up: Claude does it in a new session (the deployable skill).\nCheck: check again, after fixing it yourself.\nNot needed: nothing to deploy here; never ask again.\n${held} unless you pick Continue or Not needed.`;
   await nextTick(); // the autofocus attribute follows setupStarted before showModal reads it
   const dialog = setupPopEl.value!;
@@ -888,8 +893,8 @@ async function deploySetupOk(what: "prompt" | "run" = "prompt"): Promise<boolean
       }
       emit("started", sessionId);
     } else if (choice === "check") {
-      const { problems } = await post<{ problems: string[] }>(props.tab, "deployCheck", {});
-      void say(problems.length ?`${props.tab.label}: the deploy setup isn't finished.\n\n${problems.map((problem) => `- ${problem}`).join("\n")}` : `${props.tab.label}: deploy is set up. Press Run to deploy.`);
+      const { problems, settingUp } = await post<DeployCheck>(props.tab, "deployCheck", {});
+      void say(settingUp ? `${props.tab.label}: Claude is still setting up the deploy.` : problems.length ? `${props.tab.label}: the deploy setup isn't finished.\n\n${problems.map((problem) => `- ${problem}`).join("\n")}` : `${props.tab.label}: deploy is set up. Press Run to deploy.`);
     } else if (choice === "none") {
       await post(props.tab, "deploySetup", { state: "none" });
     }
