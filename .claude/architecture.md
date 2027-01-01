@@ -3,7 +3,7 @@
 A browser page of tabs, one per project. The claude CLI runs headless (`-p`, stream-json) under
 one backend per host: wsl, win and srv (hahnca.com). The page runs from `./run` (vite, hot
 update, port 5310) in Edge on the laptop and talks to each backend directly. Much is ported from
-the retired claude2 VS Code extension, hence "claude2's" in comments.
+claude2 (dead), hence "claude2's" in comments.
 
 Area notes, read only when working there:
 - `.claude/deploy.md`: `deploy`, `./run`, the Run button, the stamp rules that light R, and what
@@ -26,6 +26,8 @@ What each control does is in `src/tip-text.txt`, not here.
   cut for forks.
 - `server/agy.ts`: Gemini turns (the footer's N). `AgyRunner` drives Google's Antigravity CLI over
   `agy acp` (JSON-RPC on stdio), a process per turn; also agy's model list, usage and `handoff`.
+- `server/newProject.ts` + `scaffold.sh` + `scaffolds/`: a project from nothing; the choices are in
+  `shared/newProject.ts`.
 - Other server files: `files.ts` (Files actions, `POST /upload`), `logs.ts` (Tail),
   `term.ts` (Term ptys), `gitGraph.ts` (log graph, commit files, reword), `login.ts`
   (Re-Auth), `capture.ts` (screen shot), `quota.ts`, `stamp.ts` (deploy stamps), `contextStats.ts` (`ctx`, unused by page).
@@ -64,7 +66,9 @@ What each control does is in `src/tip-text.txt`, not here.
   events (`session`, `delta`, `removed`, `ceilings`, `returned`) and host ones (`auth`, `quota`,
   `modelPick`). A reconnect starts over with full state; a refused one is retried every 3s.
 - **Projects.** The Tabs dialog posts create, rename, open or delete; the backend rewrites
-  `~/.claude3/projects.json` and sends `projects` to every page. The page keeps a cache
+  `~/.claude3/projects.json` and sends `projects` to every page. Create with no path opens a
+  dialog where Opus proposes the choices (`proposeProject`, wsl), then three posts: is the GitHub name
+  free (wsl), `newProject` (the host), make the repo (wsl: srv has no `gh`). The page keeps a cache
   (`claude3.tabs`), so a down backend still shows its tabs, and the dragged order (`claude3.tabOrder`).
 - **A prompt.** Ctrl+Enter → Pane's pre-send checks (deploy setup, deploy warning, commit
   warning; `sending` lets one send through at a time) → `POST /api/prompt` → `submitPrompt` →

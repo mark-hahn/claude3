@@ -43,9 +43,11 @@ up)
   ln -sfn "$REPO/node_modules" "$RIG/node_modules"
   sed -i -E -e "s#(wsl: \{ port: )7310#\1$BACK#" -e "s#http://localhost:7310#http://localhost:$BACK#" \
     -e "s#http://localhost:7311#$DEAD#" -e "s#http://hahnca.com:731[23]#$DEAD#" \
-    -e "s#\[\"5310\", \"4310\", \"7310\"\]#[\"$VITE\"]#" "$RIG/shared/config.ts"
+    -e "s#\[\"5310\", \"4310\", \"7310\"\]#[\"$VITE\"]#" \
+    -e "s#(wsl: .*appsFolder: )\"/root/apps/\"#\1\"$RIG_HOME/\"#" "$RIG/shared/config.ts"
   patched "wsl: { port: $BACK" "$RIG/shared/config.ts"
   patched "\[\"$VITE\"\]" "$RIG/shared/config.ts"
+  patched "appsFolder: \"$RIG_HOME/\"" "$RIG/shared/config.ts" # or a new project would land in the real one
   if grep -q 'hahnca.com:731\|localhost:731' "$RIG/shared/config.ts"; then echo "rig: the copy's config.ts still names a live backend; update ./rig" >&2; exit 1; fi
   # Its own cache dir, or the scratch vite rewrites the real node_modules/.vite.
   sed -i -E "s#server: \{ port: 5310, strictPort: true \}#server: { port: $VITE, strictPort: true }, cacheDir: '$RIG_HOME/vite-cache'#" "$RIG/vite.config.ts"

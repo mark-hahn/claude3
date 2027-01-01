@@ -77,10 +77,14 @@ Click: open or close the Settings pane (quotas, models).
 Light red: the models list or a CLI version on a host changed since the Models tab last showed it (checked once an hour). Opening the Models tab clears it.
 
 @Tabs host
-Pick the host the new project is on; Path then picks a folder there.
+Pick the host whose folders are listed.
 
 @Tabs Path button
-Click: pick the new project's folder on the chosen host. The name fills in from the folder.
+Click: pick an existing folder, on any host, to make a project of. The name fills in from the folder.
+With no path, Create makes a new project from nothing.
+
+@Tabs Clr button
+Click: drop the picked folder, so that Create makes a new project from nothing. A name you typed stays.
 
 @Tabs Close button
 Click: close the Tabs dialog; the cursor goes back to the prompt box.
@@ -88,9 +92,37 @@ Click: close the Tabs dialog; the cursor goes back to the prompt box.
 @Tabs name box
 The new project's name, unique ignoring case.
 Enter: create the project, as Create.
+With no path: the name is also the new folder's and the GitHub repo's, so only lowercase letters, digits, - _ and . are allowed.
 
 @Tabs Create button
-Click: create the project from the host, Path and name, and show its tab behind the dialog.
+Click: with a path, make that folder a project and show its tab behind the dialog.
+With no path: a dialog for a project from nothing. You describe it, Claude proposes the host, scaffold and GitHub visibility, and nothing is made until you press Create there.
+
+@new project scaffold
+Pick what the new folder starts with: the files of a template or generator, or none for an empty folder. Packages aren't installed.
+One the chosen host can't make changes the host to one that can.
+
+@new project Create button
+Click: make the folder, its scaffold, its git repo (nothing committed) and the GitHub repo with the description, then show its tab. Off until there is a description and every choice is made. If the scaffold fails, nothing is left behind.
+
+@new project description
+What the project is, in your own words. Required; it becomes the GitHub repo's description, at most 350 characters.
+Ctrl-Enter: as AI.
+
+@new project AI button
+Click: Opus corrects the description's spelling and wording in the box, and picks the host, scaffold and GitHub visibility, with a reason under each. It makes nothing. Click again after changing the description for new choices.
+
+@new project Undo button
+Click: your own description back in place of Claude's. The choices stay.
+
+@new project host
+Pick the host whose apps folder the project goes in. A scaffold that host can't make is cleared.
+
+@new project visibility
+Pick who can see the GitHub repo: private is only you, public is everyone.
+
+@new project Cancel button
+Click: close the dialog and create nothing. Esc does the same. Opening it again with the same name finds it as you left it. Once the project is being created, both only close the dialog.
 
 @Tabs project name
 Click: show the project, opening it if closed, and close the dialog. To close a project, ctrl-click its tab.

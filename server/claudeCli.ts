@@ -825,11 +825,19 @@ export class ClaudeCliRunner {
   // The Git popup's "Describe changes": a commit message of at most 2 short sentences from Opus (the
   // user's pick; only the plain names sonnet, opus and fable are ever run: shared/types.ts's modelChoice), with no tools and no project settings, like the titles.
   public async describeChanges(diff: string, workspacePath: string): Promise<string> {
-    const args = ["-p", "--output-format", "json", "--model", "opus", "--max-budget-usd", "1", "--tools", "", "--setting-sources", "", "--no-session-persistence", "--system-prompt", "You write git commit messages."];
+    const args = askOpusArgs("You write git commit messages.");
     const prompt = `Write a very short commit message for these changes: at most 2 plain sentences of at most 12 words each, describing only the 2 biggest changes. Return only the message, with no quotes, headings or lists.\n\n${diff}`;
     const output = await collectProcess("claude", args, workspacePath, 180000, prompt, "describe changes");
     const parsed = JSON.parse(output) as unknown;
     return (isRecord(parsed) ? stringOf(parsed.result) : "").trim() || output;
+  }
+
+  // One question to Opus, as describeChanges asks it, answered as data of the JSON schema's shape.
+  public async askJson(system: string, prompt: string, schema: object, workspacePath: string, kind: string): Promise<unknown> {
+    const output = await collectProcess("claude", [...askOpusArgs(system), "--json-schema", JSON.stringify(schema)], workspacePath, 90000, prompt, kind);
+    const parsed = JSON.parse(output) as unknown;
+    if (!isRecord(parsed) || !isRecord(parsed.structured_output)) throw new Error(`Claude gave no usable answer. ${isRecord(parsed) ? stringOf(parsed.result) : output}`.trim());
+    return parsed.structured_output;
   }
 
   // Asks the CLI which models this account can use and each one's effort levels: the same
@@ -1401,6 +1409,8 @@ export function countCodeLines(text: string): number {
   }
   return codeMatches.reduce((total, block) => total + block.split("\n").length - 2, 0);
 }
+
+const askOpusArgs = (system: string): string[] => ["-p", "--output-format", "json", "--model", "opus", "--max-budget-usd", "1", "--tools", "", "--setting-sources", "", "--no-session-persistence", "--system-prompt", system];
 
 export function collectProcess(command: string, args: string[], workspacePath: string, timeoutMs: number, stdinText: string | null, kind = `${command} ${args[0] ?? ""}`): Promise<string> {
   return new Promise((resolve, reject) => {

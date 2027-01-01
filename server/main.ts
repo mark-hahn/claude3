@@ -10,7 +10,10 @@
 //        freePath { folder, name } -> { path } | clipCopy { host, path } | clipPaste { host, folder } | fileInfo { path } -> { kind, size, times, ... } (the Files pane, server/files.ts)
 //        findPath { path, base } -> { found: { path, dir } | null } (a file path clicked in a box: is it on this host)
 //        setRoots { roots, rootIdx } -> {} (the Files tree's list of roots and the one on show)
-//        createProject { label, path } -> {} | renameProject { label } -> {} | openProject { open } -> {}
+//        createProject { label, path } -> { path } | newProject { label, scaffold } -> { path } (from nothing: a folder of that name in the host's apps folder, scaffolded, a git repo with nothing committed; then as createProject)
+//        proposeProject { name, description } -> Proposal (Opus's host, scaffold, visibility and corrected description for a new project, which the user approves)
+//        githubRepo { name, create?: { visibility, description } } -> {} (create: makes the repo mark-hahn/<name>; without it, an error when there is one; laptop backends only, srv has no gh)
+//        renameProject { label } -> {} | openProject { open } -> {}
 //        deleteProject -> {} (the project, its sessions and what they keep on disk; never its folder)
 //        moveSessions { moveTo } -> {} (before deleteProject: the sessions with turns go to the trash of the project moveTo on this host, marked fromProject; the rest are dropped)
 //        exportSessions -> { sessions, blobs } | importSessions { from, sessions, blobs } -> {} (the same move between hosts: blobs are the pictures' and files' bytes, base64 by their old paths; the importing project is tab)
@@ -74,6 +77,7 @@ import { contextTable } from "./contextStats.ts";
 import { fileActions, upload } from "./files.ts";
 import { commitFiles, GRAPH_ARGS, headText, layoutGraph, MESSAGE_ARGS, parseMessages, rewordHead, webUrl } from "./gitGraph.ts";
 import { cancelLogin, loginResult, sendLoginCode, startLogin } from "./login.ts";
+import { githubRepo, newFolder, propose } from "./newProject.ts";
 import { checkCosts, QuotaService, speechmaticsCost, type QuotaState } from "./quota.ts";
 import { changedFiles, FROZEN_LINE, stampProblem, stampTime } from "./stamp.ts";
 import { GIT_BASH, termClear, termClose, termRead, termResize, termSend } from "./term.ts";
@@ -199,7 +203,7 @@ async function createProject(label: string, wanted: string): Promise<object> {
   const project = addProject({ id: randomUUID(), label, host: hostName, path: real, open: true });
   saveTabs();
   send(project, { type: "state", sessions: project.sessions, statuses: statuses(project) });
-  return {};
+  return { path: real };
 }
 
 // A turn going, or a CLI process still alive (a restart of this backend would kill it).
@@ -879,6 +883,18 @@ async function action(name: string, body: Record<string, unknown>, gone: AbortSi
   if (name === "createProject") {
     return await createProject(String(body.label ?? "").trim(), String(body.path ?? ""));
   }
+  if (name === "newProject") {
+    const label = String(body.label ?? "").trim();
+    return await createProject(label, await newFolder(hostName, host.appsFolder, label, String(body.scaffold ?? "")));
+  }
+  if (name === "proposeProject") {
+    return await propose((system, prompt, schema) => runner.askJson(system, prompt, schema, DATA_DIR, "new project"), String(body.name ?? ""), String(body.description ?? ""));
+  }
+  if (name === "githubRepo") {
+    const create = body.create as { visibility?: unknown; description?: unknown } | undefined;
+    await githubRepo(String(body.name ?? ""), create && { visibility: create.visibility === "public" ? "public" : "private", description: String(create.description ?? "") });
+    return {};
+  }
   if (name === "capture") {
     return { dataUri: await captureScreen(body.hideWindow === true) };
   }
@@ -1492,7 +1508,9 @@ async function deployCheck(project: Project): Promise<{ problems: string[]; empt
 // the text of untracked files), written up by Opus as a commit message.
 // ponytail: cut at 300k characters (the model is told), so a giant generated file can't run up the bill.
 async function describeChanges(project: Project): Promise<string> {
-  const diff = await git(project, "diff", "HEAD");
+  // A repo with no commits yet (a new project) has no HEAD: git's own empty tree stands in for it.
+  const base = await git(project, "rev-parse", "--verify", "HEAD").then(() => "HEAD", () => "4b825dc642cb6eb9a060e54bf8d69288fbee4904");
+  const diff = await git(project, "diff", base);
   const untracked = (await git(project, "ls-files", "-z", "--others", "--exclude-standard")).split("\0").filter(Boolean);
   const added = untracked.map((file) => {
     let body = "";

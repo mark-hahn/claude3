@@ -1,13 +1,14 @@
 <script setup lang="ts">
-// The tab row's Tabs button and its dialog: a new project (host, folder, name) above the list of
-// every project. Clicking a name shows its project, opening it if closed, dragging it moves it, holding it renames, ctrl-click
+// The tab row's Tabs button and its dialog: a new project (a folder picked with Path and a name; with no
+// folder, one made from nothing) above the list of every project. Clicking a name shows its project, opening it if closed, dragging it moves it, holding it renames, ctrl-click
 // deletes it for good. Each change goes to the project's backend and the new list comes back down
 // the event stream, so the dialog always shows what the backend really did.
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { HOSTS, type HostName, type Tab } from "../../shared/config.ts";
+import { DESCRIPTION_MAX, GITHUB_OWNER, nameProblem, NO_SCAFFOLD, oneLine, SCAFFOLDS, scaffoldHosts, type Proposal, type Scaffold, type Visibility } from "../../shared/newProject.ts";
 import { post, postHost } from "../api.ts";
 import { say } from "../say.ts";
-import { folderName, sameName } from "../tabList.ts";
+import { folderName, sameName, withSeparator } from "../tabList.ts";
 import FolderPicker from "./FolderPicker.vue";
 
 // Every project, in the order dragged here, which have their Git or Run button highlighted, open or closed, which have text waiting in a session's prompt box (the P on their line), and how many sessions each has running.
@@ -35,8 +36,10 @@ const HOST_NAMES = Object.keys(HOSTS) as HostName[];
 const button = ref<HTMLButtonElement>();
 const dialog = ref<HTMLDialogElement>();
 const picker = ref<InstanceType<typeof FolderPicker>>();
+// The folder picked with Path and its host; pickHost is the host the picker is listing.
 const host = ref<HostName>("wsl");
 const path = ref("");
+const pickHost = ref<HostName>("wsl");
 const name = ref("");
 // Typed by hand: a new folder no longer changes the name.
 const edited = ref(false);
@@ -47,7 +50,7 @@ const editName = ref("");
 
 const due = computed(() => props.tabs.some((tab) => props.highlighted[tab.id]));
 const running = computed(() => props.tabs.some((tab) => props.busy[tab.id]));
-const canCreate = computed(() => !!path.value && !!name.value.trim() && !creating.value);
+const canCreate = computed(() => !!name.value.trim() && !creating.value);
 
 const messageOf = (problem: unknown): string => (problem instanceof Error ? problem.message : String(problem));
 const taken = (label: string, except = ""): boolean => props.tabs.some((tab) => tab.id !== except && sameName(tab.label, label));
@@ -56,8 +59,19 @@ function setPath(folder: string): void {
   path.value = folder;
   if (!edited.value) name.value = folderName(folder);
 }
-// Sync, so openWith's folder isn't emptied by this running after it.
-watch(host, () => setPath(""), { flush: "sync" });
+// After a project is made: the name goes too, typed or not.
+function clearPath(): void {
+  edited.value = false;
+  setPath("");
+}
+function listHost(on: HostName): void {
+  pickHost.value = on;
+  picker.value?.open(HOSTS[on].appsFolder, on);
+}
+function picked(folder: string): void {
+  host.value = pickHost.value;
+  setPath(folder);
+}
 
 // Which projects' own Snips hold any non-whitespace (the S on their line), asked of every project on
 // each open; a failed read keeps its last answer and is named in snipNote.
@@ -107,16 +121,121 @@ function attempt(work: Promise<unknown>): void {
 async function create(): Promise<void> {
   const label = name.value.trim();
   if (!canCreate.value) return;
-  error.value = taken(label) ? `There is already a project called ${label}.` : "";
+  error.value = taken(label) ? `There is already a project called ${label}.` : path.value ? "" : nameProblem(label);
   if (error.value) return;
+  if (!path.value) return openNew(label);
   creating.value = true;
   try {
     await postHost(host.value, "createProject", { label, path: path.value });
     emit("show", host.value, path.value);
-    edited.value = false;
-    setPath("");
+    clearPath();
   } catch (problem) {
     error.value = messageOf(problem);
+  }
+  creating.value = false;
+}
+
+// Create with no path: a project from nothing. Its dialog takes a description and has Claude (AI) choose the
+// host, scaffold and visibility from it and put the description right; each choice starts out empty and can
+// be changed or made by hand, and nothing is made before Create. The folder goes in the host's apps folder.
+// Claude and the GitHub repo are wsl's to ask and make (srv has no gh), the repo last, so a scaffold that
+// fails leaves none behind; the first call only makes sure its name is free.
+const newDialog = ref<HTMLDialogElement>();
+const newName = ref("");
+const description = ref("");
+// The user's own text while Claude's has taken its place, for Undo.
+const ownText = ref("");
+const newHost = ref<HostName | "">("");
+const scaffold = ref("");
+const visibility = ref<Visibility | "">("");
+// Claude's reason for each choice, gone once the user changes that choice, and its note on what else matters.
+const why = ref({ host: "", scaffold: "", visibility: "" });
+const note = ref("");
+const newError = ref("");
+const asking = ref(false);
+const newFolder = computed(() => (newHost.value ? withSeparator(HOSTS[newHost.value].appsFolder) + newName.value : ""));
+const excess = computed(() => Math.max(0, oneLine(description.value).length - DESCRIPTION_MAX));
+const canMake = computed(() => !!description.value.trim() && !excess.value && !!newHost.value && !!scaffold.value && !!visibility.value && !asking.value && !creating.value);
+const scaffoldLabel = (item: Scaffold): string => (item.hosts ? `${item.label} - ${item.hosts.join(" or ")} only` : item.label);
+
+// The same name again (closed by mistake) finds the dialog as it was left.
+function openNew(label: string): void {
+  if (newName.value !== label) {
+    newName.value = label;
+    description.value = ownText.value = note.value = "";
+    newHost.value = scaffold.value = visibility.value = "";
+    why.value = { host: "", scaffold: "", visibility: "" };
+  }
+  newError.value = "";
+  newDialog.value!.showModal();
+}
+
+// An answer that comes after the dialog closed is dropped.
+let askId = 0;
+function stopAsking(): void {
+  askId++;
+  asking.value = false;
+}
+async function askClaude(): Promise<void> {
+  if (asking.value || creating.value || !description.value.trim()) return;
+  const id = ++askId;
+  const sent = description.value;
+  asking.value = true;
+  newError.value = "";
+  try {
+    const proposal = await postHost<Proposal>("wsl", "proposeProject", { name: newName.value, description: sent });
+    if (id !== askId) return;
+    ownText.value = proposal.description === sent ? "" : sent;
+    description.value = proposal.description;
+    newHost.value = proposal.host;
+    scaffold.value = proposal.scaffold;
+    visibility.value = proposal.visibility;
+    why.value = proposal.why;
+    note.value = proposal.note;
+  } catch (problem) {
+    if (id !== askId) return;
+    newError.value = messageOf(problem);
+  }
+  asking.value = false;
+}
+function undoText(): void {
+  description.value = ownText.value;
+  ownText.value = "";
+}
+
+// A host and a scaffold it can't make never stand together: the one just picked stays. A new host clears the
+// scaffold; a new scaffold takes the first host that can make it.
+function hostPicked(): void {
+  why.value.host = "";
+  if (newHost.value && scaffold.value && !scaffoldHosts(scaffold.value).includes(newHost.value)) scaffold.value = why.value.scaffold = "";
+}
+function scaffoldPicked(): void {
+  why.value.scaffold = "";
+  const hosts = scaffoldHosts(scaffold.value);
+  if (newHost.value && !hosts.includes(newHost.value)) {
+    newHost.value = hosts[0]!;
+    why.value.host = "";
+  }
+}
+
+async function createNew(): Promise<void> {
+  if (!canMake.value) return;
+  const [onHost, label] = [newHost.value as HostName, newName.value];
+  const repo = { visibility: visibility.value, description: oneLine(description.value) };
+  creating.value = true;
+  try {
+    await postHost("wsl", "githubRepo", { name: label });
+    const { path: folder } = await postHost<{ path: string }>(onHost, "newProject", { label, scaffold: scaffold.value });
+    emit("show", onHost, folder);
+    clearPath();
+    await postHost("wsl", "githubRepo", { name: label, create: repo }).catch((problem) => {
+      void say(`${label} was created, but its GitHub repo wasn't:\n${messageOf(problem)}\n\nThe project's git already points at it. To make it, run in a terminal on wsl or win:\ngh repo create ${GITHUB_OWNER}/${label} --${repo.visibility}`);
+    });
+    newDialog.value?.close();
+    newName.value = "";
+  } catch (problem) {
+    // Not in the dialog: it may have been closed by now.
+    void say(messageOf(problem));
   }
   creating.value = false;
 }
@@ -217,11 +336,13 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
   </button>
   <dialog ref="dialog" class="tabs-pop tabs-manager" closedby="any" @close="emit('closed')">
     <section class="tabs-row">
-      <select v-model="host" aria-label="Host" data-help="Tabs host"><option v-for="entry in HOST_NAMES" :key="entry">{{ entry }}</option></select>
-      <button data-help="Tabs Path button" @click="picker?.open(HOSTS[host].appsFolder)">Path</button>
+      <button data-help="Tabs Path button" @click="listHost(host)">Path</button>
       <button class="tabs-close" data-help="Tabs Close button" @click="dialog?.close()">Close</button>
     </section>
-    <div v-if="path" class="tabs-path">{{ path }}</div>
+    <div v-if="path" class="tabs-path">
+      <span>{{ host }}: {{ path }}</span>
+      <button data-help="Tabs Clr button" @click="setPath('')">Clr</button>
+    </div>
     <section class="tabs-row">
       <input v-model="name" class="tabs-input" placeholder="Project name" aria-label="Project name" data-help="Tabs name box" spellcheck="false" @input="edited = !!($event.target as HTMLInputElement).value" @keydown.enter.prevent="create" />
       <button :disabled="!canCreate" data-help="Tabs Create button" @click="create">Create</button>
@@ -277,7 +398,50 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
       <button autofocus data-help="delete project Cancel button" @click="deleteDialog?.close()">Cancel</button>
     </section>
   </dialog>
-  <FolderPicker ref="picker" :host="host" @pick="setPath" />
+  <dialog ref="newDialog" class="tabs-pop tabs-manager new-pop" closedby="closerequest" @close="stopAsking">
+    <div>New project <b>{{ newName }}</b>. Describe it and press AI: Claude corrects the text and makes the choices below. Change what you like, then press Create.</div>
+    <textarea v-model="description" class="tabs-input new-description" rows="5" autofocus spellcheck="true" placeholder="Description (required)" aria-label="Description" data-help="new project description" :readonly="asking || creating" @keydown.ctrl.enter.prevent="askClaude"></textarea>
+    <section class="tabs-row">
+      <button :disabled="asking || creating || !description.trim()" data-help="new project AI button" @click="askClaude">{{ asking ? "AI…" : "AI" }}</button>
+      <button :disabled="asking || creating || !ownText" data-help="new project Undo button" @click="undoText">Undo</button>
+    </section>
+    <div v-if="excess" class="tabs-error">The description is {{ excess }} characters over GitHub's {{ DESCRIPTION_MAX }}. Shorten it, or press AI.</div>
+    <div v-if="newError" class="tabs-error">{{ newError }}</div>
+    <div class="new-choices">
+      <span>Host</span>
+      <select v-model="newHost" aria-label="Host" :disabled="asking || creating" data-help="new project host" @change="hostPicked">
+        <option value="" disabled hidden>not chosen</option>
+        <option v-for="entry in HOST_NAMES" :key="entry">{{ entry }}</option>
+      </select>
+      <span v-if="why.host" class="new-why">{{ why.host }}</span>
+      <span>Scaffold</span>
+      <select v-model="scaffold" aria-label="Scaffold" :disabled="asking || creating" data-help="new project scaffold" @change="scaffoldPicked">
+        <option value="" disabled hidden>not chosen</option>
+        <option :value="NO_SCAFFOLD">none</option>
+        <optgroup v-for="entry in SCAFFOLDS" :key="entry.group" :label="entry.group">
+          <option v-for="item in entry.items" :key="item.id" :value="item.id">{{ scaffoldLabel(item) }}</option>
+        </optgroup>
+      </select>
+      <span v-if="why.scaffold" class="new-why">{{ why.scaffold }}</span>
+      <span>GitHub</span>
+      <select v-model="visibility" aria-label="GitHub visibility" :disabled="asking || creating" data-help="new project visibility" @change="why.visibility = ''">
+        <option value="" disabled hidden>not chosen</option>
+        <option>private</option>
+        <option>public</option>
+      </select>
+      <span v-if="why.visibility" class="new-why">{{ why.visibility }}</span>
+    </div>
+    <div v-if="note" class="new-note">{{ note }}</div>
+    <div>Creates <template v-if="newFolder">{{ newHost }}:{{ newFolder }} and </template>github.com/{{ GITHUB_OWNER }}/{{ newName }}</div>
+    <div v-if="creating">Creating it. This can take a minute or two.</div>
+    <section class="tabs-row">
+      <button :disabled="!canMake" data-help="new project Create button" @click="createNew">Create</button>
+      <button data-help="new project Cancel button" @click="newDialog?.close()">{{ creating ? "Close" : "Cancel" }}</button>
+    </section>
+  </dialog>
+  <FolderPicker ref="picker" :host="pickHost" @pick="picked">
+    <select :value="pickHost" aria-label="Host" data-help="Tabs host" @change="listHost(($event.target as HTMLSelectElement).value as HostName)"><option v-for="entry in HOST_NAMES" :key="entry">{{ entry }}</option></select>
+  </FolderPicker>
 </template>
 
 <!-- Not scoped: FolderPicker's dialog wears these too, wherever it is used. -->
@@ -294,7 +458,8 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
 .tabs-pop::backdrop { background: rgba(0, 0, 0, 0.15); }
 .tabs-picker { width: min(560px, 92vw); height: min(480px, 86vh); }
 .tabs-row { display: flex; align-items: center; gap: 8px; flex: none; }
-.tabs-path { overflow-wrap: anywhere; }
+.tabs-path { display: flex; align-items: center; gap: 8px; flex: none; }
+.tabs-path span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tabs-close { margin-left: auto; }
 .tabs-input { flex: 1; min-width: 0; width: 100%; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--ink); font: inherit; }
 .tabs-input::placeholder { color: var(--ink); opacity: 1; }
@@ -305,6 +470,13 @@ const vFocus = { mounted: (el: HTMLInputElement) => (el.focus(), el.select()) };
 .tabs-name:hover { background: var(--wash); }
 .tabs-name.open { font-weight: 700; }
 .delete-pop { width: min(440px, 92vw); }
+.new-pop { width: min(560px, 92vw); overflow-wrap: anywhere; }
+.new-description { flex: none; resize: vertical; }
+/* A label and its selector per row, Claude's reason under the selector. */
+.new-choices { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 10px; }
+.new-choices select { min-width: 0; }
+.new-why { grid-column: 2; margin-bottom: 6px; }
+.new-note { background: #fbf3c4; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
 .delete-pop .tabs-names { max-height: 40vh; }
 .tabs-name.picked { background: #fbf3c4; }
 /* A fixed width, wider than any host (bold too), so the names start at the same x. */
